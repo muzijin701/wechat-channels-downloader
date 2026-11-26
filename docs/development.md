@@ -135,7 +135,7 @@ COLORTERM=truecolor ./wechat-channels-downloader
 
 ## CI 与发布
 
-[Verify and package](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Ubuntu 24.04 x64、macOS 14 arm64、macOS 15 Intel 上执行类型检查、完整测试、构建及离线产物检查，并上传压缩包。Windows 便携包在 Windows 本机生成；Intel macOS 15 的通过不能证明最低目标 macOS 14 已实机验收。
+[Verify and package](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Ubuntu 24.04 x64、macOS 15 arm64、macOS 15 Intel 上执行类型检查、完整测试、构建及离线产物检查，并上传压缩包。Windows 便携包在 Windows 本机生成；macOS 15 的通过不能证明最低目标 macOS 14 已实机验收。
 
 测试包在 workflow 运行的 Artifacts 区域下载，需要登录 GitHub；正式用户包统一放在 [Releases](https://github.com/MuZiJin701/wechat-channels-downloader/releases)。发布时版本应与 `pyproject.toml` 一致，标签指向实际交付源码；核对各系统的包名、双 README、内部许可、无私有 data/downloads 以及实际验证范围后上传。未通过的系统不发布为已验证资产。
 
