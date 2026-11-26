@@ -27,7 +27,7 @@
 | Mac，Intel 芯片 | `darwin-x64.tar.gz` | `wechat-channels-downloader.app` |
 | Ubuntu 24.04，64 位 | `linux-x64.tar.gz` | `wechat-channels-downloader.desktop` |
 
-Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型。各平台的实际验证范围见[验证记录](docs/validation.md)。
+Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型。各平台的验证边界见[开发与排查指南](docs/development.md#验证范围与平台边界)。
 
 **先完整解压，再打开程序。** 保留解压后的所有文件和文件夹，不能只拿走一个 EXE 或 `.app`。Windows 解压路径请避开分号 `;`。
 
@@ -58,7 +58,7 @@ Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型
 
 **为什么有些终端没有 Logo 图片？** 图片显示取决于终端能力；不支持时会显示简洁文字版，下载功能照常使用。运行中修改终端字号或屏幕缩放后，请重启程序。
 
-**通过 SSH 运行时，为什么浅色变成灰粉色、渐变出现色块？** 可能是 SSH 会话没有声明支持真彩色。若本地使用 Windows Terminal 等支持真彩色的终端，先按 **Ctrl+Q** 退出，再在服务器的解压目录运行：
+**通过 SSH 运行时，为什么浅色或渐变颜色失真？** 可能是 SSH 会话没有声明支持真彩色，导致颜色被降级为 256 色并出现渐变分块。若本地使用 Windows Terminal 等支持真彩色的终端，先按 **Ctrl+Q** 退出，再在服务器的解压目录运行：
 
 ```sh
 COLORTERM=truecolor ./wechat-channels-downloader
@@ -79,4 +79,4 @@ COLORTERM=truecolor ./wechat-channels-downloader
 
 ## 更多信息
 
-[文档导航](docs/README.md) · [源码运行与开发](docs/development.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[源码运行与开发](docs/development.md) · [词汇表](GLOSSARY.md) · [第三方声明](THIRD_PARTY_NOTICES.md)

@@ -17,7 +17,7 @@ from textual.color import Color
 from textual.geometry import Size
 
 from downloader.app import DownloaderApp
-from downloader.logo import probe_terminal
+from downloader.logo import probe_terminal, sixel
 
 
 class WorkflowTests(unittest.IsolatedAsyncioTestCase):
@@ -248,7 +248,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         await pilot.press("home", *(["down"] * ("system", "light", "dark").index(mode)), "enter")
         await pilot.pause()
 
-    async def test_text_brand_and_controls_use_compact_layout_and_symmetric_borders(self):
+    async def test_text_brand_and_controls_use_compact_layout_and_flat_controls(self):
         async with self.running() as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
             for mode in ("light", "dark"):
@@ -258,13 +258,23 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause()
                     self.assertFalse(app.query_one("#logo").display)
                     self.assertEqual(app.query_one("#brand-copy").region.x, app.query_one("#identity").region.x)
-                    for control in app.query("Button, SelectCurrent, SelectOverlay"):
+                    for button in app.query("Button"):
+                        if button.display:
+                            self.assertEqual(button.region.height, 1)
                         for edge in ("top", "bottom", "left", "right"):
-                            self.assertEqual(getattr(control.styles, "border_" + edge)[0], "solid")
+                            self.assertEqual(getattr(button.styles, "border_" + edge)[0], "")
+                    current = app.query_one("SelectCurrent")
+                    self.assertEqual(current.region.height, 1)
+                    for edge in ("top", "bottom", "left", "right"):
+                        self.assertEqual(getattr(current.styles, "border_" + edge)[0], "")
+                    overlay = app.query_one("SelectOverlay")
+                    for edge in ("top", "bottom", "left", "right"):
+                        self.assertEqual(getattr(overlay.styles, "border_" + edge)[0], "solid")
                     button = app.query_one("#download", Button)
                     button.focus()
                     await pilot.pause()
-                    self.assertEqual(button.styles.border_left[0], "solid")
+                    self.assertEqual(button.region.height, 1)
+                    self.assertEqual(button.styles.border_left[0], "")
 
     async def test_pixel_logo_tracks_theme_resize_overlay_and_download(self):
         for protocol in ("sixel", "kitty"):
@@ -273,12 +283,13 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
                     logo = app.query_one("#logo")
                     self.assertTrue(logo.display)
-                    self.assertEqual(logo.size, Size(10, 5))
+                    self.assertEqual(logo.size, Size(14, 7))
+                    await self.choose_theme(pilot, "light")
                     light = logo.draw()
                     self.assertIn("\x1bP0;1q" if protocol == "sixel" else "\x1b_Ga=T", light)
                     await self.choose_theme(pilot, "dark")
                     self.assertNotEqual(logo.draw(), light)
-                    self.assertLessEqual(abs(logo.region.y - app.query_one("#brand-copy").region.y), 1)
+                    self.assertLessEqual(abs(logo.region.y - app.query_one("#brand-copy").region.y), 2)
                     overlay = Static("遮挡", id="logo-cover")
                     overlay.styles.layer = "overlay"
                     overlay.styles.position = "absolute"
@@ -290,7 +301,15 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("\x1bP0;1q", covered)
                     self.assertNotIn("\x1b_Ga=T", covered)
                     await overlay.remove()
+                    await pilot.resize_terminal(80, 24)
+                    await pilot.pause()
+                    self.assertTrue(logo.display)
+                    self.assertEqual(logo.size, Size(10, 5))
                     await pilot.resize_terminal(60, 20)
+                    await pilot.pause()
+                    self.assertTrue(logo.display)
+                    self.assertEqual(logo.size, Size(6, 3))
+                    await pilot.resize_terminal(50, 18)
                     await pilot.pause()
                     self.assertFalse(logo.display)
                     self.assertEqual(app.query_one("#brand-copy").region.x, app.query_one("#identity").region.x)
@@ -331,11 +350,12 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             async with self.running() as (app, pilot):
                 await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
                 self.assertEqual(app.theme, "channels-light")
+                self.assertEqual(app.screen.styles.background, Color.parse("#F7F6FC"))
                 self.assertEqual(app.query_one("#theme-mode", Select).value, "system")
                 app.query_one(Input).value = "https://weixin.qq.com/sph/fixture"
                 await self.choose_theme(pilot, "dark")
                 self.assertEqual(app.theme, "channels-dark")
-                self.assertEqual(app.screen.styles.background, Color.parse("#283e2c"))
+                self.assertEqual(app.screen.styles.background, Color.parse("#14121E"))
                 self.assertEqual(app.query_one(Input).value, "https://weixin.qq.com/sph/fixture")
                 self.assertFalse(app.query_one(Input).disabled)
                 self.assertEqual(json.loads((self.root / "data" / "appearance.json").read_text())["theme"], "dark")
@@ -885,3 +905,23 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.submit(app, pilot)
             self.assertIn("完成", self.status(app))
             self.assertEqual(next((self.root / "downloads").glob("*/*_图片_001.jpg")).read_bytes(), b"jpeg-content")
+
+    async def test_pixel_logo_collapses_on_short_qr_screen_and_sixel_supports_256_colors(self):
+        import re
+
+        sample = Image.new("RGB", (120, 6))
+        for index in range(120):
+            color = ((index * 37) % 256, (index * 73) % 256, (index * 131) % 256)
+            for y in range(6):
+                sample.putpixel((index, y), color)
+        encoded = sixel(sample)
+        self.assertGreater(len(set(re.findall(r"#(\d+);2;", encoded))), 64)
+
+        self.login_mode = True
+        with patch("downloader.app.probe_terminal", return_value=("sixel", Size(10, 20), "")):
+            async with self.running(size=(80, 24)) as (app, pilot):
+                await self.wait_for(pilot, lambda: "█" in str(app.query_one("#qr", Static).render()))
+                self.assertFalse(app.logo.display)
+                await pilot.resize_terminal(110, 60)
+                await pilot.pause()
+                self.assertTrue(app.logo.display)

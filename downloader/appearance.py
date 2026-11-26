@@ -1,4 +1,4 @@
-"""Portable appearance preferences and the two green terminal palettes."""
+"""Portable appearance preferences and the two purple modern flat palettes."""
 
 from __future__ import annotations
 
@@ -11,16 +11,20 @@ from pathlib import Path
 from textual.theme import Theme
 
 THEMES = (
-    Theme(name="channels-light", primary="#285633", accent="#164b2b", secondary="#34533a",
-          foreground="#0c0d0e", background="#88a28c", surface="#a8bfae", panel="#77977d",
-          success="#164d28", warning="#583500", error="#7d1731", dark=False, text_alpha=1,
-          variables={"muted": "#2d4934", "entry-bg": "#cbdccf", "line": "#55775c",
-                     "button-fg": "#ffffff", "gradient-start": "#285633", "gradient-end": "#b6f0cb"}),
-    Theme(name="channels-dark", primary="#8ce5a8", accent="#b6f0cb", secondary="#afc9b5",
-          foreground="#dee0e3", background="#283e2c", surface="#1c3021", panel="#35543c",
-          success="#afedba", warning="#ffd38a", error="#ffadc0", dark=True, text_alpha=1,
-          variables={"muted": "#afc9b5", "entry-bg": "#192e20", "line": "#608069",
-                     "button-fg": "#142b1b", "gradient-start": "#4cc06b", "gradient-end": "#b6f0cb"}),
+    Theme(name="channels-light", primary="#6D28D9", accent="#5B21B6", secondary="#6B6189",
+          foreground="#1E1833", background="#F7F6FC", surface="#ECE8F8", panel="#E3DCF5",
+          success="#059669", warning="#B45309", error="#DC2626", dark=False, text_alpha=1,
+          variables={"muted": "#6B6189", "entry-bg": "#FFFFFF", "line": "#CFC6EA",
+                     "button-fg": "#FFFFFF", "primary-hover": "#5B21B6",
+                     "disabled-bg": "#EFEBF7", "disabled-fg": "#A49BC0",
+                     "gradient-start": "#6D28D9", "gradient-end": "#DDD6FE"}),
+    Theme(name="channels-dark", primary="#8B5CF6", accent="#C4B5FD", secondary="#9E95BA",
+          foreground="#F3F1FA", background="#14121E", surface="#1E1A2E", panel="#2A2440",
+          success="#34D399", warning="#FBBF24", error="#F87171", dark=True, text_alpha=1,
+          variables={"muted": "#9E95BA", "entry-bg": "#1B1729", "line": "#3E355C",
+                     "button-fg": "#FFFFFF", "primary-hover": "#7C3AED",
+                     "disabled-bg": "#1B1829", "disabled-fg": "#635B7D",
+                     "gradient-start": "#6D28D9", "gradient-end": "#C4B5FD"}),
 )
 MODES = ("system", "light", "dark")
 

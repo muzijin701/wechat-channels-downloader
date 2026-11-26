@@ -27,7 +27,7 @@ Visit the [Releases page](https://github.com/MuZiJin701/wechat-channels-download
 | Mac, Intel | `darwin-x64.tar.gz` | `wechat-channels-downloader.app` |
 | Ubuntu 24.04, 64-bit | `linux-x64.tar.gz` | `wechat-channels-downloader.desktop` |
 
-Mac requires macOS 14 or later. Check About This Mac to identify your chip. See the [validation record](docs/validation.md) for the systems actually tested.
+Mac requires macOS 14 or later. Check About This Mac to identify your chip. See the [development guide](docs/development.md#验证范围与平台边界) (Chinese) for supported targets and verification scope.
 
 **Extract everything before opening the app.** Keep all files and folders together; do not move just the EXE or `.app`. On Windows, avoid semicolons (`;`) in the extraction path.
 
@@ -58,7 +58,7 @@ If the result is **部分完成** (Partially complete), expand the failure detai
 
 **Why is there no logo image in my terminal?** Image support varies between terminals. A compact text header appears when images are unavailable; downloading still works. Restart the app after changing the terminal font size or display scaling while it is running.
 
-**Why does light mode look gray or pink over SSH, with a banded gradient?** The SSH session may not advertise truecolor support. If your local terminal supports truecolor, such as Windows Terminal, quit with **Ctrl+Q**, then run this in the extracted folder on the server:
+**Why do light colors or the gradient divider look degraded over SSH?** The SSH session may not advertise truecolor support, causing colors to fall back to 256-color palettes with visible banding. If your local terminal supports truecolor, such as Windows Terminal, quit with **Ctrl+Q**, then run this in the extracted folder on the server:
 
 ```sh
 COLORTERM=truecolor ./wechat-channels-downloader
@@ -79,4 +79,4 @@ This applies only to this launch. See [SSH color troubleshooting](docs/developme
 
 ## More information
 
-[Documentation index](docs/README.md) · [Run from source and develop](docs/development.md) (Chinese) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Run from source and develop](docs/development.md) (Chinese) · [Glossary](GLOSSARY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

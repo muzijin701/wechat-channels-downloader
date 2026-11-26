@@ -115,8 +115,8 @@ def probe_terminal(*, enabled: bool) -> tuple[str, Size, str]:
 
 
 def sixel(image: Image.Image) -> str:
-    """Encode this small opaque RGB image using a bounded 64-color palette."""
-    indexed = image.quantize(colors=64)
+    """Encode this small opaque RGB image using a bounded 256-color palette."""
+    indexed = image.quantize(colors=256)
     palette = indexed.getpalette()
     assert palette is not None
     pixels = indexed.tobytes()
@@ -143,24 +143,28 @@ class TerminalLogo(Static):
         self.protocol = ""
         # shortcut: measure pixels at startup; re-probe when adding live font/DPI changes.
         self.cell = Size(0, 0)
-        self.image: Image.Image | None = None
+        self.images: dict[str, Image.Image] = {}
         self.placements = 0
 
     def load(self, protocol: str, cell: Size) -> None:
         self.protocol, self.cell = protocol, cell
+        self.images.clear()
         if protocol:
+            assets = Path(__file__).with_name("assets")
             try:
-                with Image.open(Path(__file__).with_name("assets") / "logo.png") as image:
-                    self.image = image.convert("RGBA")
+                for variant in ("light", "dark"):
+                    with Image.open(assets / f"logo-{variant}.png") as image:
+                        self.images[variant] = image.convert("RGBA")
             except (OSError, ValueError):
                 self.protocol = ""
+                self.images.clear()
 
     @lru_cache(maxsize=128)
-    def encode(self, size: Size, crop: Region, background: str) -> str:
-        assert self.image is not None
+    def encode(self, size: Size, crop: Region, background: str, variant: str = "light") -> str:
+        source = self.images[variant]
         canvas = Image.new("RGB", (size.width * self.cell.width, size.height * self.cell.height), background)
         side = min(canvas.size)
-        icon = self.image.resize((side, side), Image.Resampling.LANCZOS)
+        icon = source.resize((side, side), Image.Resampling.LANCZOS)
         canvas.paste(icon, ((canvas.width - side) // 2, (canvas.height - side) // 2), icon)
         canvas = canvas.crop((crop.x * self.cell.width, crop.y * self.cell.height,
                               crop.right * self.cell.width, crop.bottom * self.cell.height))
@@ -177,10 +181,11 @@ class TerminalLogo(Static):
 
     def draw(self) -> str:
         sequence = self.clear()
-        if not self.protocol or not self.display or not self.is_on_screen:
+        if not self.protocol or not self.images or not self.display or not self.is_on_screen:
             return sequence
         region = self.content_region
         background = self.background_colors[1].hex
+        variant = "dark" if self.app.current_theme.dark else "light"
         # Emit only uncovered cell runs, so overlays and clipping also apply to pixels.
         for row in range(region.height):
             start: int | None = None
@@ -192,7 +197,7 @@ class TerminalLogo(Static):
                 elif not visible and start is not None:
                     crop = Region(start, row, column - start, 1)
                     sequence += f"\x1b[{region.y + row + 1};{region.x + start + 1}H"
-                    data = self.encode(region.size, crop, background)
+                    data = self.encode(region.size, crop, background, variant)
                     if self.protocol == "sixel":
                         sequence += data
                     else:

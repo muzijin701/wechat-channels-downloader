@@ -14,13 +14,32 @@ from textual.driver import Driver
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.geometry import Offset, Region, Size
 from textual.errors import NoWidget
-from textual.renderables.gradient import LinearGradient
 from textual.widgets import Button, Collapsible, Input, Link, LoadingIndicator, Select, Static
 from rich.text import Text
 
 from .appearance import MODES, THEMES, load_mode, refresh_desktop_icon, save_mode, system_dark
 from .logo import TerminalLogo, probe_terminal
 from .service import BrowserSetup, LoginRequired, PRIVACY, TERMS, Session, UserError
+
+
+def _parse_hex_rgb(color: str) -> tuple[int, int, int]:
+    hex_value = color.lstrip("#")
+    return int(hex_value[0:2], 16), int(hex_value[2:4], 16), int(hex_value[4:6], 16)
+
+
+def gradient_ribbon(width: int, start: str, end: str, background: str) -> Text:
+    if width <= 0:
+        return Text("")
+    sr, sg, sb = _parse_hex_rgb(start)
+    er, eg, eb = _parse_hex_rgb(end)
+    line = Text()
+    for index in range(width):
+        ratio = index / (width - 1) if width > 1 else 0.0
+        red = round(sr + (er - sr) * ratio)
+        green = round(sg + (eg - sg) * ratio)
+        blue = round(sb + (eb - sb) * ratio)
+        line.append("▀", style=f"rgb({red},{green},{blue}) on {background}")
+    return line
 
 
 def application_root() -> Path:
@@ -67,15 +86,16 @@ class DownloaderApp(App[None]):
     #logo { display: none; }
     #brand-copy { width: 1fr; height: auto; }
     .with-logo #brand-copy { margin-left: 2; }
-    #brand-kicker { color: $muted; height: 1; }
+    #brand-kicker { color: $primary; text-style: bold; height: 1; }
     #brand-title { color: $foreground; text-style: bold; height: auto; margin: 1 0; }
     #brand-note { color: $muted; height: auto; }
     #theme-control { width: 20; height: auto; }
-    #theme-label { color: $muted; height: 1; }
     Select { width: 100%; }
-    Select > SelectCurrent, Select > SelectOverlay { border: solid $line; background: $panel; }
-    Select:hover > SelectCurrent { border: solid $accent; background: $surface; }
-    Select:focus > SelectCurrent, Select > SelectOverlay:focus { border: solid $accent; }
+    Select > SelectCurrent { border: none !important; height: 1; padding: 0 1; background: $panel; color: $foreground; }
+    Select:hover > SelectCurrent { border: none !important; background: $accent; color: $background; text-style: bold; }
+    Select:focus > SelectCurrent { border: none !important; background: $accent; color: $background; text-style: bold; }
+    Select > SelectOverlay { border: solid $line; background: $surface; color: $foreground; }
+    Select > SelectOverlay:focus { border: solid $primary; }
     #ribbon { height: 1; margin: 0 4; }
     #body { height: 1fr; min-height: 1; align: center middle; }
     #content { width: 100%; height: auto; margin: 1 4; padding: 1 2; }
@@ -91,20 +111,24 @@ class DownloaderApp(App[None]):
     #entry { height: auto; }
     #input-label { height: 1; color: $muted; }
     Input { height: 3; margin: 1 0; border: solid $line; background: $entry-bg; color: $foreground; }
-    Input:focus { border: solid $accent; background: $entry-bg; }
+    Input:focus { border: solid $primary; background: $entry-bg; }
     Input>.input--placeholder { color: $muted; }
     Input>.input--selection { background: $primary; color: $button-fg; }
     Input>.input--cursor { background: transparent; color: $foreground; text-style: none; }
     Input.empty>.input--cursor { color: $muted; }
     #actions { height: auto; }
-    Button { margin-right: 1; min-width: 16; background: $panel; color: $foreground; border: solid $line; }
-    Button.-active { border: solid $accent; }
-    Button:hover { background: $surface; border: solid $accent; }
-    Button:focus { border: solid $foreground; text-style: bold; }
-    #download { background: $primary; color: $button-fg; border: solid $accent; text-style: bold; }
-    #download:hover { background: $accent; border: solid $foreground; }
-    #download:focus { border: solid $foreground; }
-    #approve { width: 100%; margin-top: 1; }
+    Button { margin-right: 1; min-width: 14; height: 1; padding: 0 2; border: none !important; background: $panel; color: $foreground; text-style: none; }
+    Button:hover { background: $surface; color: $foreground; text-style: bold; border: none !important; }
+    Button:focus { background: $accent; color: $background; text-style: bold; border: none !important; }
+    Button.-active { background: $primary; color: $button-fg; text-style: bold; border: none !important; }
+    Button:disabled { background: $disabled-bg; color: $disabled-fg; text-opacity: 1; border: none !important; }
+    #download { background: $primary; color: $button-fg; text-style: bold; border: none !important; }
+    #download:hover { background: $primary-hover; color: $button-fg; text-style: bold; border: none !important; }
+    #download:focus { background: $accent; color: $background; text-style: bold; border: none !important; }
+    #download:disabled { background: $disabled-bg; color: $disabled-fg; text-style: none; border: none !important; }
+    #approve { width: 100%; margin-top: 1; background: $primary; color: $button-fg; text-style: bold; border: none !important; }
+    #approve:hover { background: $primary-hover; color: $button-fg; text-style: bold; border: none !important; }
+    #approve:focus { background: $accent; color: $background; text-style: bold; border: none !important; }
     #result { height: auto; margin-bottom: 1; color: $muted; }
     #details { height: auto; margin-top: 1; }
     #error-details { height: auto; }
@@ -117,7 +141,6 @@ class DownloaderApp(App[None]):
     .compact #brand { margin: 0; padding: 0 1; }
     .narrow #brand { layout: vertical; }
     .narrow #theme-control { width: 100%; }
-    .compact #theme-label { display: none; }
     .compact #bottom { margin: 0; padding: 0 1; }
     .compact #utility { layout: vertical; }
     .compact #actions { layout: vertical; }
@@ -161,13 +184,12 @@ class DownloaderApp(App[None]):
             with Horizontal(id="identity"):
                 yield self.logo
                 with Vertical(id="brand-copy"):
-                    yield Static("CHANNELS  /  本地归档", id="brand-kicker")
+                    yield Static("CHANNELS · 媒体下载", id="brand-kicker")
                     yield Static("微信视频号下载", id="brand-title")
-                    yield Static("保存每一份值得留下的内容", id="brand-note")
+                    yield Static("粘贴分享链接，下载视频、图文及封面音频", id="brand-note")
             with Vertical(id="theme-control"):
-                yield Static("外观", id="theme-label")
-                yield Select([(label, mode) for label, mode in zip(("跟随系统", "浅色", "深色"), MODES)],
-                             value=self.theme_mode, allow_blank=False, id="theme-mode")
+                yield Select([(label, mode) for label, mode in zip(("外观 跟随系统", "外观 浅色", "外观 深色"), MODES)],
+                             value=self.theme_mode, allow_blank=False, compact=True, id="theme-mode")
         yield Static("", id="ribbon")
         with VerticalScroll(id="body"):
             with Vertical(id="content"):
@@ -226,7 +248,7 @@ class DownloaderApp(App[None]):
 
     def on_resize(self, event: events.Resize) -> None:
         self.update_layout(event.size)
-        if self.query("#logo"):
+        if self.query("#ribbon"):
             self.call_after_refresh(self.update_brand)
 
     def update_layout(self, size: Size) -> None:
@@ -235,16 +257,33 @@ class DownloaderApp(App[None]):
         self.screen.set_class(size.height < 32, "short")
 
     def update_brand(self) -> None:
-        show_logo = bool(self.logo.protocol) and self.size.height >= 32
+        qr_visible = self.qr_image is not None or self.query_one("#qr-wrap").display
+        eligible = (bool(self.logo.protocol) and self.size.height >= 20 and self.size.width >= 60
+                    and not (qr_visible and self.size.height < 32))
+        show_logo = False
+        if eligible:
+            if self.size.height >= 36 and self.size.width >= 76:
+                height = 7
+            elif self.size.height >= 28 and self.size.width >= 76:
+                height = 6
+            elif self.size.height >= 24 and self.size.width >= 76:
+                height = 5
+            elif self.size.height >= 22:
+                height = 4
+            else:
+                height = 3
+            cols = (height * self.logo.cell.height + self.logo.cell.width - 1) // self.logo.cell.width
+            if self.size.width >= cols + 36:
+                show_logo = True
+                self.logo.styles.width = cols
+                self.logo.styles.height = height
         self.logo.display = show_logo
         self.screen.set_class(show_logo, "with-logo")
-        if show_logo:
-            height = 3 if self.size.width < 76 else 5
-            self.logo.styles.width = (height * self.logo.cell.height + self.logo.cell.width - 1) // self.logo.cell.width
-            self.logo.styles.height = height
         colors = self.current_theme.variables
-        self.query_one("#ribbon", Static).update(LinearGradient(0, [
-            (0, colors["gradient-start"]), (1, colors["gradient-end"])]))
+        background = self.current_theme.background or ("#14121E" if self.current_theme.dark else "#F7F6FC")
+        ribbon_width = max(0, self.size.width - (2 if self.size.width < 76 else 8))
+        self.query_one("#ribbon", Static).update(
+            gradient_ribbon(ribbon_width, colors["gradient-start"], colors["gradient-end"], background))
 
     def apply_appearance(self, dark: bool) -> None:
         name = "channels-dark" if dark else "channels-light"
@@ -336,6 +375,7 @@ class DownloaderApp(App[None]):
         self.show_stage("微信扫码")
         self.query_one("#qr-wrap").display = True
         self.qr_image = image
+        self.update_brand()
         if max(line.cell_len for line in image.split("\n")) > self.query_one("#content").content_size.width:
             raise UserError("登录失败：终端过窄，请放大窗口后重新登录。")
         self.query_one("#qr", Static).update(image)
@@ -382,6 +422,7 @@ class DownloaderApp(App[None]):
             self.query_one("#qr", Static).update("")
             self.query_one("#qr-wrap").display = False
             self.qr_image = None
+            self.update_brand()
             self.query_one("#terms").display = False
             self.query_one("#approve").display = False
             self.show_status("登录态有效，请输入视频号分享链接。")
@@ -396,6 +437,7 @@ class DownloaderApp(App[None]):
             self.show_status(str(error) if isinstance(error, UserError) else "环境检测或登录失败，请检查网络和程序文件后重试。")
             self.show_stage("暂时无法继续", "error")
             self.query_one("#qr-wrap").display = False
+            self.update_brand()
             self.query_one("#approve").display = False
             self.query_one("#retry").display = True
         finally:

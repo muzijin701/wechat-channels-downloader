@@ -114,16 +114,16 @@ def main() -> None:
         assert 90 <= bounds[0] < bounds[2] <= 1710 and 0 <= bounds[1] < bounds[3] <= SIZE[1]
         draw.text((900, y), text, font=face, fill=color, anchor="mt")
 
-    with Image.open(ROOT / "downloader/assets/logo.png") as original_logo:
+    with Image.open(ROOT / "downloader/assets/logo-dark.png") as original_logo:
         logo = original_logo.convert("RGBA").resize((66, 66), Image.Resampling.LANCZOS)
         image.paste(logo, (112, 77), logo)
     draw.text((200, 92), "微信视频号下载", font=font(34, True), fill="#f7f7f8", anchor="lt")
-    draw.text((1688, 101), "LOCAL ARCHIVE", font=font(23), fill="#a698b9", anchor="rt")
+    draw.text((1688, 101), "MEDIA DOWNLOADER", font=font(23), fill="#a698b9", anchor="rt")
     centered(416, "WECHAT CHANNELS DOWNLOADER", 24, "#b9a2d8")
-    centered(492, "保存每一份，", 118, "#f7f7f8", True)
+    centered(492, "微信视频号，", 118, "#f7f7f8", True)
 
     mask = Image.new("L", SIZE)
-    ImageDraw.Draw(mask).text((900, 650), "值得留下的内容。", font=font(118, True), fill=255, anchor="mt")
+    ImageDraw.Draw(mask).text((900, 650), "一键下载保存。", font=font(118, True), fill=255, anchor="mt")
     title_bounds = mask.getbbox()
     assert title_bounds is not None and 90 <= title_bounds[0] < title_bounds[2] <= 1710
     assert 650 <= title_bounds[1] < title_bounds[3] <= 800
@@ -137,10 +137,10 @@ def main() -> None:
     centered(891, "扫码登录、粘贴下载，一处完成。", 28, "#c8ace8")
     centered(951, "下载视频与图文，保留正文、作者和发布时间。", 27, "#a99dbb")
 
-    panel(image, "深色模式使用截图.png", (6, 62, 1326, 735),
+    panel(image, "深色模式使用截图.png", (0, 0, 2487, 1449),
           110, 1045, 1470, "深色外观", font(23))
-    panel(image, "浅色模式使用截图.png", (0, 52, 1357, 735),
-          792, 1578, 898, "浅色外观", font(23))
+    panel(image, "浅色模式使用截图.png", (0, 0, 2493, 1447),
+          792, 1536, 898, "浅色外观", font(23))
 
     draw = ImageDraw.Draw(image)
     draw.line((112, 2130, 1380, 2130), fill="#34243f", width=2)
