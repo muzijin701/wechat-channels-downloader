@@ -1,14 +1,14 @@
 # 微信视频号下载
 
-[English](README.en.md) · [下载最新版](https://github.com/MuZiJin701/wechat-channels-downloader/releases/latest)
+[English](README.en.md) · [下载最新版](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)
 
 **下载微信视频号的视频和图文。**
 
 按提示扫码登录，粘贴视频号分享链接，点击下载。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MuZiJin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
-  <img src="https://raw.githubusercontent.com/MuZiJin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="微信视频号下载：粘贴分享链接即可下载，支持浅色和深色外观" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
+  <img src="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="微信视频号下载：粘贴分享链接即可下载，支持浅色和深色外观" width="960">
 </picture>
 
 ## 能做什么
@@ -16,9 +16,35 @@
 - 下载视频、图文图片，以及可取得的封面、背景音乐等附件。
 - 保留正文、作者和发布时间，并生成浏览页面。
 
-## 1. 下载并打开
+## 1. 安装并打开
 
-到 [Releases 下载页面](https://github.com/MuZiJin701/wechat-channels-downloader/releases/latest)，选择适合自己电脑的文件：
+### 包管理器（推荐）
+
+- **Windows (Scoop)**：
+  ```powershell
+  scoop bucket add muzijin701 https://github.com/muzijin701/scoop-bucket
+  scoop install muzijin701/wechat-channels-downloader
+  ```
+- **macOS / Linux (Homebrew)**：
+  ```sh
+  brew tap muzijin701/tap
+  brew install wechat-channels-downloader
+  ```
+
+### 一键安装脚本
+
+- **Windows (PowerShell)**：
+  ```powershell
+  irm https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.ps1 | iex
+  ```
+- **macOS / Linux**：
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.sh | sh
+  ```
+
+### 手动下载
+
+到 [Releases 下载页面](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)，选择适合自己电脑的文件：
 
 | 电脑 | 下载文件名的结尾 | 解压后打开 |
 | --- | --- | --- |
@@ -54,7 +80,7 @@ Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型
 
 **能一次下载整个账号吗？** 目前一次下载一条分享链接，具体可下载的内容以结果为准。
 
-**扫码或下载失败怎么办？** 先检查网络，再点击“重试”。如果仍然失败，到 [Issues 反馈](https://github.com/MuZiJin701/wechat-channels-downloader/issues)，附上系统版本和不含隐私的错误说明。
+**扫码或下载失败怎么办？** 先检查网络，再点击“重试”。如果仍然失败，到 [Issues 反馈](https://github.com/muzijin701/wechat-channels-downloader/issues)，附上系统版本和不含隐私的错误说明。
 
 **为什么有些终端没有 Logo 图片？** 图片显示取决于终端能力；不支持时会显示简洁文字版，下载功能照常使用。运行中修改终端字号或屏幕缩放后，请重启程序。
 

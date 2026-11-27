@@ -1,14 +1,14 @@
 # WeChat Channels Downloader
 
-[简体中文](README.md) · [Download the latest version](https://github.com/MuZiJin701/wechat-channels-downloader/releases/latest)
+[简体中文](README.md) · [Download the latest version](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)
 
 **Download videos and image posts from WeChat Channels.**
 
 Scan with WeChat when prompted, paste a Channels share link, and click Download. The app's interface is in Chinese.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MuZiJin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
-  <img src="https://raw.githubusercontent.com/MuZiJin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="WeChat Channels Downloader: paste a share link to download, with light and dark appearances" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
+  <img src="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="WeChat Channels Downloader: paste a share link to download, with light and dark appearances" width="960">
 </picture>
 
 ## What you can download
@@ -16,9 +16,35 @@ Scan with WeChat when prompted, paste a Channels share link, and click Download.
 - Download videos, post images, and available attachments such as covers and background music.
 - Keep the text, author, and publication time, with a viewing page for each post.
 
-## 1. Download and open
+## 1. Install and open
 
-Visit the [Releases page](https://github.com/MuZiJin701/wechat-channels-downloader/releases/latest) and choose the file for your computer:
+### Package Managers (Recommended)
+
+- **Windows (Scoop)**:
+  ```powershell
+  scoop bucket add muzijin701 https://github.com/muzijin701/scoop-bucket
+  scoop install muzijin701/wechat-channels-downloader
+  ```
+- **macOS / Linux (Homebrew)**:
+  ```sh
+  brew tap muzijin701/tap
+  brew install wechat-channels-downloader
+  ```
+
+### One-Line Install Scripts
+
+- **Windows (PowerShell)**:
+  ```powershell
+  irm https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.ps1 | iex
+  ```
+- **macOS / Linux**:
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.sh | sh
+  ```
+
+### Manual Download
+
+Visit the [Releases page](https://github.com/muzijin701/wechat-channels-downloader/releases/latest) and choose the file for your computer:
 
 | Computer | Filename ending | Open after extraction |
 | --- | --- | --- |
@@ -54,7 +80,7 @@ If the result is **部分完成** (Partially complete), expand the failure detai
 
 **Can I download an entire account?** The app downloads one share link at a time. The results show which content was available to download.
 
-**What if sign-in or downloading fails?** Check your connection and click **重试** (Retry). If it still fails, [open an issue](https://github.com/MuZiJin701/wechat-channels-downloader/issues) with your system version and an error description that does not contain private information.
+**What if sign-in or downloading fails?** Check your connection and click **重试** (Retry). If it still fails, [open an issue](https://github.com/muzijin701/wechat-channels-downloader/issues) with your system version and an error description that does not contain private information.
 
 **Why is there no logo image in my terminal?** Image support varies between terminals. A compact text header appears when images are unavailable; downloading still works. Restart the app after changing the terminal font size or display scaling while it is running.
 
