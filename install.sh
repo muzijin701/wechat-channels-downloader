@@ -85,6 +85,7 @@ for item in data downloads; do
 done
 
 ln -sf "$INSTALL_DIR/wechat-channels-downloader" "$BIN_DIR/wechat-channels-downloader"
+ln -sf "$INSTALL_DIR/wechat-channels-downloader" "$BIN_DIR/wcd"
 
 if [ "$NO_MODIFY_PATH" != "1" ]; then
   case ":${PATH}:" in
@@ -95,4 +96,4 @@ if [ "$NO_MODIFY_PATH" != "1" ]; then
   esac
 fi
 
-echo "Installed wechat-channels-downloader successfully! Run: $BIN_DIR/wechat-channels-downloader"
+echo "Installed wechat-channels-downloader successfully! Run: $BIN_DIR/wechat-channels-downloader (or short alias: $BIN_DIR/wcd)"

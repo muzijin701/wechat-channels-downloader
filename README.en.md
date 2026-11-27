@@ -42,6 +42,8 @@ Scan with WeChat when prompted, paste a Channels share link, and click Download.
   curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.sh | sh
   ```
 
+After installation, launch from your terminal using `wechat-channels-downloader` or the short command alias **`wcd`**.
+
 ### Manual Download
 
 Visit the [Releases page](https://github.com/muzijin701/wechat-channels-downloader/releases/latest) and choose the file for your computer:

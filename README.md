@@ -42,6 +42,8 @@
   curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.sh | sh
   ```
 
+安装后可在终端直接输入 `wechat-channels-downloader` 或短命令别名 **`wcd`** 启动。
+
 ### 手动下载
 
 到 [Releases 下载页面](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)，选择适合自己电脑的文件：

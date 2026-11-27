@@ -88,8 +88,11 @@ try {
         throw "Installation verification failed: $ExePath not found."
     }
 
+    $AliasPath = Join-Path $InstallDir "wcd.cmd"
+    Set-Content -Path $AliasPath -Value "@echo off`r`n`"%~dp0wechat-channels-downloader.exe`" %*" -Encoding Ascii
+
     Write-Host "Installed wechat-channels-downloader successfully!"
-    Write-Host "Run: `"$ExePath`""
+    Write-Host "Run: wechat-channels-downloader (or short alias: wcd)"
 } finally {
     if (Test-Path $TempDir) {
         Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
