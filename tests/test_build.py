@@ -57,7 +57,8 @@ class BuildTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(root / "tools" / "build.py")],
                                     cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("拒绝覆盖", result.stdout + result.stderr)
+            output = result.stdout + result.stderr
+            self.assertTrue("拒绝覆盖" in output or r"\u62d2\u7edd\u8986\u76d6" in output, output)
             self.assertEqual((package / "data" / "session.json").read_bytes(), b"preserve-session")
             self.assertEqual((package / "downloads" / "video.mp4").read_bytes(), b"preserve-download")
 

@@ -5,7 +5,7 @@ import sys
 import subprocess
 import tempfile
 import unittest
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
@@ -162,12 +162,15 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         raise AssertionError("Unexpected external request")
 
     @asynccontextmanager
-    async def running(self, size=(110, 50), *, notifications=False, source="portable"):
+    async def running(self, size=(110, 50), *, notifications=False, source="portable", system_appearance=None):
         location = DataLocation(root=self.data_dir, source=source, program_dir=self.root)
         app = DownloaderApp(location=location, transport=httpx.MockTransport(self.external), browser_setup=self.browser_setup)
         self.active_app = app
-        async with app.run_test(size=size, notifications=notifications) as pilot:
-            yield app, pilot
+        appearance = (patch("downloader.app.system_dark", return_value=system_appearance)
+                      if system_appearance is not None else nullcontext())
+        with appearance:
+            async with app.run_test(size=size, notifications=notifications) as pilot:
+                yield app, pilot
 
     def status(self, app):
         return str(app.query_one("#status", Static).render())
@@ -211,7 +214,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(old.read_bytes(), b"preserve-old-archive")
 
     async def test_tui_has_its_own_theme_and_keyboard_actions_without_function_keys(self):
-        async with self.running(notifications=True) as (app, pilot):
+        async with self.running(notifications=True, system_appearance=False) as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
             self.assertEqual(app.screen.styles.background, Color.parse(app.current_theme.background))
             self.assertEqual(app.query_one("#qr").styles.background, Color.parse("white"))
@@ -844,7 +847,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             encoding="utf-8",
         )
         custom_dir = self.data_dir / "custom_out"
-        async with self.running() as (app, pilot):
+        async with self.running(system_appearance=False) as (app, pilot):
             await self.submit(app, pilot)
             self.assertTrue((custom_dir / "测试视频").is_dir())
             with patch("os.startfile", create=True) as windows_open, patch("subprocess.Popen") as unix_open:
