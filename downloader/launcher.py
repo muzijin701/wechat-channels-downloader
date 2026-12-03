@@ -1,11 +1,15 @@
 """One Windows console entry, with optional handoff to Windows Terminal."""
 
+from __future__ import annotations
+
 import base64
 import ctypes
 import os
 import shutil
 import subprocess
 import sys
+
+_DIRECT_CLI_ARGS = (["--version"], ["--help"], ["-h"], ["--smoke-test"])
 
 
 def restore_streams() -> None:
@@ -20,6 +24,27 @@ def restore_streams() -> None:
             setattr(sys, f"__{name}__", stream)
 
 
+def has_parent_console() -> bool:
+    """Return True if a Windows process shares a console with a parent shell or redirected stderr."""
+    if sys.platform != "win32":
+        return True
+    if sys.stderr is not None and not getattr(sys.stderr, "isatty", lambda: False)():
+        return True
+    kernel = ctypes.windll.kernel32
+    processes = (ctypes.c_ulong * 2)()
+    count = int(kernel.GetConsoleProcessList(processes, len(processes)))
+    return count > 1
+
+
+def show_startup_error(message: str) -> None:
+    """Report a pre-TUI startup failure cleanly to console or Windows MessageBox."""
+    if sys.platform == "win32" and getattr(sys, "frozen", False) and not has_parent_console():
+        ctypes.windll.user32.MessageBoxW(None, message, "微信视频号下载", 0x10)
+        return
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+
+
 def launch() -> bool:
     """Return true to run here; false after handing off to another terminal."""
     if sys.platform != "win32":
@@ -30,7 +55,14 @@ def launch() -> bool:
         if terminal_child:
             arguments = arguments[1:]
             sys.argv[1:] = arguments
-        if arguments not in ([], ["--smoke-test"], ["--terminal-smoke-test"]):
+        if arguments in _DIRECT_CLI_ARGS:
+            kernel = ctypes.windll.kernel32
+            processes = (ctypes.c_ulong * 2)()
+            count = kernel.GetConsoleProcessList(processes, len(processes))
+            if not count and kernel.AttachConsole(-1):
+                restore_streams()
+            return True
+        if arguments not in ([], ["--terminal-smoke-test"]):
             raise ValueError("Unsupported launcher arguments")
         kernel = ctypes.windll.kernel32
         processes = (ctypes.c_ulong * 2)()

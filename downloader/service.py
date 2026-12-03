@@ -2,25 +2,28 @@
 
 from __future__ import annotations
 
-import json
 import asyncio
 import io
+import json
+import logging
 import math
 import os
 import re
 import tempfile
-from collections.abc import Awaitable, Callable
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import httpx
-from playwright.async_api import Browser, BrowserContext, Playwright, Response, TimeoutError as BrowserTimeoutError, async_playwright
 from PIL import Image
+from playwright.async_api import Browser, BrowserContext, Playwright, Response, TimeoutError as BrowserTimeoutError, async_playwright
 from rich.text import Text
 
 from .archive import Archive, Media
+from .logs import LOGGER_NAME, log_event
+from .paths import DataLocation, dir_writable, is_unsafe_link, replace_with_retry
 
 YUANBAO = "https://yuanbao.tencent.com/"
 USER_INFO = YUANBAO + "api/getuserinfo"
@@ -29,6 +32,8 @@ FEED_API = "https://channels.weixin.qq.com/finder-preview/api/feed/get_feed_info
 TERMS = "https://rule.tencent.com/rule/202403110001"
 PRIVACY = "https://privacy.qq.com/document/preview/eb9be56572ab4886b6ca124e72abf413"
 BrowserSetup = Callable[[BrowserContext], Awaitable[None]]
+
+_LOGGER = logging.getLogger(f"{LOGGER_NAME}.service")
 
 
 class UserError(Exception):
@@ -71,9 +76,12 @@ def terminal_qr(data: bytes) -> Text:
 
 
 class Session:
-    def __init__(self, root: Path, transport: httpx.AsyncBaseTransport | None = None,
+    def __init__(self, location: DataLocation, *, download_dir: Path | None = None,
+                 transport: httpx.AsyncBaseTransport | None = None,
                  browser_setup: BrowserSetup | None = None) -> None:
-        self.root = root
+        self.location = location
+        self.data_dir = location.root
+        self.download_dir = download_dir if download_dir is not None else location.default_downloads_dir
         self.transport = transport
         self.browser_setup = browser_setup
         self.playwright: Playwright | None = None
@@ -82,16 +90,33 @@ class Session:
         self.client = httpx.AsyncClient(transport=transport, timeout=30, follow_redirects=False)
         self.media_client = httpx.AsyncClient(transport=transport, timeout=60, follow_redirects=False)
 
+    def ensure_download_dir(self) -> Path:
+        """Create and probe the configured Download Directory without overwriting non-directories."""
+        target = self.download_dir
+        if is_unsafe_link(target):
+            raise OSError("Refusing symlink or junction download directory")
+        try:
+            info = target.lstat()
+        except FileNotFoundError:
+            info = None
+        if info is not None and not target.is_dir():
+            raise OSError("Download target is not a directory")
+        target.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not dir_writable(target):
+            raise OSError("Download directory is not writable")
+        return target
+
     async def open(self) -> None:
-        for name in ("data", "downloads"):
-            folder = self.root / name
-            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            with tempfile.TemporaryFile(dir=folder):
-                pass
+        if is_unsafe_link(self.data_dir):
+            raise OSError("Refusing symlink or junction data directory")
+        self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not dir_writable(self.data_dir):
+            raise OSError("Data directory is not writable")
+        log_event(_LOGGER, logging.INFO, "session_open", source=self.location.source)
         self.playwright = await async_playwright().start()
         self.browser = await self.playwright.chromium.launch(
             channel="chromium", headless=True, ignore_default_args=["--enable-logging"])
-        state = self.root / "data" / "session.json"
+        state = self.location.session_path
         self.context = await self.browser.new_context(
             storage_state=str(state) if state.exists() else None, locale="zh-CN")
         if self.browser_setup:
@@ -118,6 +143,7 @@ class Session:
         if not cookie:
             return False
         response = await self.client.get(USER_INFO, headers={"Cookie": cookie, "Referer": YUANBAO})
+        log_event(_LOGGER, logging.DEBUG, "auth_check", status=response.status_code)
         if response.status_code == 401:
             return False
         if response.status_code != 200:
@@ -139,6 +165,7 @@ class Session:
     async def login(self, status: Callable[[str], None], qr: Callable[[Text], None],
                     confirm: Callable[[], None], approval: asyncio.Event) -> None:
         assert self.context is not None
+        log_event(_LOGGER, logging.INFO, "login_start")
         page = self.context.pages[0]
         status("正在准备微信扫码登录…")
         login_deadline = asyncio.get_running_loop().time() + 15
@@ -164,6 +191,7 @@ class Session:
             nonlocal failure
             target = urlsplit(response.url)
             if target.hostname == "yuanbao.tencent.com" and target.path == "/api/joint/login" and response.status >= 400:
+                log_event(_LOGGER, logging.WARNING, "login_rejected", status=response.status)
                 message = "登录失败：本次登录被拒绝，请重新登录。"
                 try:
                     if (await response.json()).get("safeVerifyTypes"):
@@ -181,6 +209,7 @@ class Session:
                 if now >= next_check:
                     if await self.authenticated():
                         await self.save_state()
+                        log_event(_LOGGER, logging.INFO, "login_done")
                         return
                     next_check = now + 2
                 for frame in page.frames:
@@ -204,7 +233,7 @@ class Session:
                             if response.status_code != 200 or len(response.content) > 1_000_000:
                                 raise UserError("登录失败：无法取得微信二维码。")
                             rendered = terminal_qr(response.content)
-                            image_path = self.root / "data" / "login-qr.png"
+                            image_path = self.location.qr_path
                             image_path.write_bytes(response.content)
                             image_path.chmod(0o600)
                             qr(rendered)
@@ -230,25 +259,26 @@ class Session:
             raise UserError("登录失败：等待扫码超时，请重新登录。")
         finally:
             page.remove_listener("response", received)
-            (self.root / "data" / "login-qr.png").unlink(missing_ok=True)
+            self.location.qr_path.unlink(missing_ok=True)
 
     async def save_state(self) -> None:
         assert self.context is not None
         value = await self.context.storage_state(indexed_db=True)
-        descriptor, name = tempfile.mkstemp(prefix=".session-", dir=self.root / "data")
+        descriptor, name = tempfile.mkstemp(prefix=".session-", dir=self.data_dir)
         temporary = Path(name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as output:
                 json.dump(value, output, ensure_ascii=False)
                 output.flush()
                 os.fsync(output.fileno())
-            os.replace(temporary, self.root / "data" / "session.json")
+            replace_with_retry(temporary, self.location.session_path)
         finally:
             temporary.unlink(missing_ok=True)
 
     async def download(self, link: str, status: Callable[[str], None]) -> Archive:
         if not re.fullmatch(r"https://weixin\.qq\.com/sph/[A-Za-z0-9_-]+/?", link):
             raise UserError("请输入 https://weixin.qq.com/sph/... 视频号分享链接。")
+        log_event(_LOGGER, logging.INFO, "download_start")
         status("正在解析视频号内容…")
         responses: dict[str, Any] = {}
         first: dict[str, Any] = {}
@@ -303,7 +333,9 @@ class Session:
             interrupted = True
         except Exception as error:
             if not responses:
+                log_event(_LOGGER, logging.WARNING, "parse_error", error_type=type(error).__name__)
                 raise
+            log_event(_LOGGER, logging.WARNING, "feed_error", error_type=type(error).__name__)
             errors.append(str(error) if isinstance(error, UserError) else f"解析失败（{type(error).__name__}）")
         if not responses:
             raise asyncio.CancelledError
@@ -315,7 +347,8 @@ class Session:
         if not isinstance(author, str):
             errors.append("作者名称格式发生变化。")
             author = ""
-        archive = Archive(self.root / "downloads", description, author, link.rstrip("/").rsplit("/", 1)[-1])
+        downloads_root = self.ensure_download_dir()
+        archive = Archive(downloads_root, description, author, link.rstrip("/").rsplit("/", 1)[-1])
         archive.responses = responses
         archive.information = feed
         archive.errors = errors
@@ -369,6 +402,7 @@ class Session:
                         saved[item.url] = await self.save_media(
                             item.url, archive.path / f"{archive.name}_{item.label.replace(' ', '_')}", kind=item.kind)
                     except Exception as error:
+                        log_event(_LOGGER, logging.WARNING, "media_error", kind=item.kind, error_type=type(error).__name__)
                         failed[item.url] = (str(error) if isinstance(error, UserError)
                                             else f"下载失败（{type(error).__name__}）")
                 item.path = saved.get(item.url)
@@ -378,6 +412,7 @@ class Session:
                 archive.errors.append("没有可下载的视频、图片或音频。")
         finally:
             archive.write()
+        log_event(_LOGGER, logging.INFO, "download_done", state=archive.state, count=len(saved))
         return archive
 
     async def save_media(self, url: str, destination: Path, *, kind: str) -> Path:

@@ -1,8 +1,7 @@
-"""Portable appearance preferences and the two purple modern flat palettes."""
+"""Purple modern flat palettes, OS appearance detection, and portable Linux desktop icon refresh."""
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 import tempfile
@@ -46,34 +45,8 @@ def system_dark() -> bool:
         return False
 
 
-def load_mode(root: Path) -> str:
-    try:
-        settings = json.loads((root / "data" / "appearance.json").read_text(encoding="utf-8"))
-        mode = settings.get("theme") if isinstance(settings, dict) else None
-        return mode if isinstance(mode, str) and mode in MODES else "system"
-    except (OSError, ValueError):
-        return "system"
-
-
-def save_mode(root: Path, mode: str) -> None:
-    if mode not in MODES:
-        raise ValueError("Unknown appearance mode")
-    folder = root / "data"
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as file:
-            temporary = Path(file.name)
-            json.dump({"theme": mode}, file)
-            file.flush()
-        temporary.replace(folder / "appearance.json")
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
-
-def refresh_desktop_icon(root: Path) -> None:
-    launcher = root / "wechat-channels-downloader.desktop"
+def refresh_desktop_icon(program_dir: Path) -> None:
+    launcher = program_dir / "wechat-channels-downloader.desktop"
     if not launcher.is_file() or launcher.is_symlink():
         return
     icon = str(Path(__file__).with_name("assets").resolve() / "logo.png")
@@ -95,7 +68,7 @@ def refresh_desktop_icon(root: Path) -> None:
     # Desktop Entry requires absolute icon paths; refresh only our portable launcher after a move.
     temporary: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, delete=False) as file:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=program_dir, delete=False) as file:
             temporary = Path(file.name)
             file.write(updated)
         temporary.chmod(launcher.stat().st_mode)

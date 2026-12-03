@@ -1,25 +1,39 @@
 from __future__ import annotations
 
-import sys
 import asyncio
+import logging
 import os
 import subprocess
+import sys
 import webbrowser
 from pathlib import Path
+from typing import cast
 
 import httpx
+from rich.text import Text
 from textual import events, work
 from textual.app import App, ComposeResult
-from textual.driver import Driver
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.geometry import Offset, Region, Size
+from textual.driver import Driver
 from textual.errors import NoWidget
+from textual.geometry import Offset, Region, Size
 from textual.widgets import Button, Collapsible, Input, Link, LoadingIndicator, Select, Static
-from rich.text import Text
 
-from .appearance import MODES, THEMES, load_mode, refresh_desktop_icon, save_mode, system_dark
+from .appearance import MODES, THEMES, refresh_desktop_icon, system_dark
+from .config import AppConfig, AppearanceMode, ConfigError, ConfigStore
 from .logo import TerminalLogo, probe_terminal
+from .logs import (
+    LOGGER_NAME,
+    SafeRotatingFileHandler,
+    close_logging,
+    configure_logging,
+    log_event,
+    resolve_log_level,
+)
+from .paths import DataLocation, StorageError, program_dir, resolve_data_dir, resolve_download_dir
 from .service import BrowserSetup, LoginRequired, PRIVACY, TERMS, Session, UserError
+
+_LOGGER = logging.getLogger(f"{LOGGER_NAME}.app")
 
 
 def _parse_hex_rgb(color: str) -> tuple[int, int, int]:
@@ -43,13 +57,7 @@ def gradient_ribbon(width: int, start: str, end: str, background: str) -> Text:
 
 
 def application_root() -> Path:
-    if getattr(sys, "frozen", False):
-        executable = Path(sys.executable).resolve()
-        for parent in executable.parents:
-            if parent.suffix == ".app":
-                return parent.parent
-        return executable.parent
-    return Path(__file__).resolve().parents[1]
+    return program_dir()
 
 
 class ShareLinkInput(Input):
@@ -154,13 +162,42 @@ class DownloaderApp(App[None]):
     .short #bottom { padding-bottom: 0; }
     """
 
-    def __init__(self, *, root: Path | None = None, transport: httpx.AsyncBaseTransport | None = None,
-                 browser_setup: BrowserSetup | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        location: DataLocation | None = None,
+        config_store: ConfigStore | None = None,
+        config: AppConfig | None = None,
+        log_handler: SafeRotatingFileHandler | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        browser_setup: BrowserSetup | None = None,
+    ) -> None:
         super().__init__()
         for theme in THEMES:
             self.register_theme(theme)
-        self.session = Session(root or application_root(), transport, browser_setup)
-        self.theme_mode = load_mode(self.session.root)
+        self.location = location if location is not None else resolve_data_dir()
+        self.config_store = config_store if config_store is not None else ConfigStore(self.location)
+        self.app_config = config if config is not None else self.config_store.load_or_create()
+        self.download_dir = resolve_download_dir(self.app_config.download.dir, self.location.root)
+
+        self._owns_log_handler = log_handler is None
+        if log_handler is None:
+            level, warning_msg = resolve_log_level(self.app_config.logging.level)
+            self._log_handler: SafeRotatingFileHandler | None = configure_logging(
+                self.location.app_log_path, level=level
+            )
+            if warning_msg:
+                log_event(_LOGGER, logging.WARNING, "log_level_override_invalid", mode=self.app_config.logging.level)
+        else:
+            self._log_handler = log_handler
+
+        self.session = Session(
+            self.location,
+            download_dir=self.download_dir,
+            transport=transport,
+            browser_setup=browser_setup,
+        )
+        self.theme_mode: AppearanceMode = self.app_config.ui.appearance
         self.theme = "channels-dark" if self.theme_mode == "dark" else "channels-light"
         self.native_cursor_visible = False
         self.native_cursor_color: str | None = None
@@ -239,10 +276,12 @@ class DownloaderApp(App[None]):
         self.update_brand()
         self.refresh_system_theme()
         self.set_interval(2, self.refresh_system_theme)
-        if sys.platform == "linux":
+        log_event(_LOGGER, logging.INFO, "app_mounted", source=self.location.source, mode=self.theme_mode)
+        if sys.platform == "linux" and self.location.source == "portable":
             try:
-                refresh_desktop_icon(self.session.root)
+                refresh_desktop_icon(self.location.program_dir)
             except OSError:
+                log_event(_LOGGER, logging.WARNING, "desktop_icon_refresh_failed")
                 self.notify("无法更新桌面入口图标；请检查程序目录的写入权限。", severity="warning")
         self.connect()
 
@@ -301,15 +340,17 @@ class DownloaderApp(App[None]):
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id != "theme-mode" or event.value not in MODES or event.value == self.theme_mode:
             return
-        self.theme_mode = str(event.value)
+        self.theme_mode = cast(AppearanceMode, str(event.value))
         if self.theme_mode == "system":
             self.refresh_system_theme()
         else:
             self.apply_appearance(self.theme_mode == "dark")
         try:
-            save_mode(self.session.root, self.theme_mode)
-        except OSError:
-            self.notify("主题已切换，但无法保存偏好；请检查程序旁 data 目录的写入权限。", severity="warning")
+            self.app_config = self.config_store.update_appearance(self.theme_mode)
+            log_event(_LOGGER, logging.INFO, "appearance_saved", mode=self.theme_mode)
+        except (OSError, StorageError, ConfigError) as error:
+            log_event(_LOGGER, logging.WARNING, "appearance_save_failed", error_type=type(error).__name__)
+            self.notify("主题已切换，但无法保存偏好；请检查数据目录的写入权限。", severity="warning")
 
     def native_cursor_position(self) -> Offset | None:
         field = self.focused
@@ -352,16 +393,15 @@ class DownloaderApp(App[None]):
             self.notify("请访问 github.com/MuZiJin701/wechat-channels-downloader", title="无法打开浏览器")
 
     def action_open_downloads(self) -> None:
-        folder = self.session.root / "downloads"
         try:
-            if not folder.is_dir():
-                raise OSError
+            folder = self.session.ensure_download_dir()
             if sys.platform == "win32":
                 os.startfile(folder)
             else:
                 subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
-        except OSError:
-            self.notify("请手动打开程序旁的 downloads 目录。", title="无法打开下载目录", severity="warning")
+        except OSError as error:
+            log_event(_LOGGER, logging.WARNING, "open_downloads_failed", error_type=type(error).__name__)
+            self.notify("请检查下载目录权限，或手动打开下载目录。", title="无法打开下载目录", severity="warning")
 
     def action_retry(self) -> None:
         if not self.busy and self.query_one("#retry").display:
@@ -414,7 +454,12 @@ class DownloaderApp(App[None]):
             self.query_one("#qr", Static).update("")
             if self.session.playwright:
                 await self.session.close()
-                self.session = Session(self.session.root, self.session.transport, self.session.browser_setup)
+                self.session = Session(
+                    self.location,
+                    download_dir=self.download_dir,
+                    transport=self.session.transport,
+                    browser_setup=self.session.browser_setup,
+                )
             await self.session.open()
             self.query_one("#folder", Button).disabled = False
             if not await self.session.authenticated():
@@ -433,8 +478,9 @@ class DownloaderApp(App[None]):
             self.query_one("#download", Button).disabled = False
             self.query_one(Input).focus()
         except Exception as error:
+            log_event(_LOGGER, logging.WARNING, "connect_failed", error_type=type(error).__name__)
             self.qr_image = None
-            self.show_status(str(error) if isinstance(error, UserError) else "环境检测或登录失败，请检查网络和程序文件后重试。")
+            self.show_status(str(error) if isinstance(error, UserError) else "环境检测或登录失败，请检查网络和数据目录权限后重试。")
             self.show_stage("暂时无法继续", "error")
             self.query_one("#qr-wrap").display = False
             self.update_brand()
@@ -491,7 +537,8 @@ class DownloaderApp(App[None]):
             else:
                 self.query_one("#retry").display = True
         except Exception as error:
-            message = ("保存失败：请检查程序旁下载目录的写入权限和可用空间；已有文件保留。" if isinstance(error, OSError)
+            log_event(_LOGGER, logging.WARNING, "download_failed", error_type=type(error).__name__)
+            message = ("保存失败：请检查下载目录的写入权限和可用空间；已有文件保留。" if isinstance(error, OSError)
                        else str(error) if isinstance(error, UserError) else "解析或下载失败，请检查网络后重试。")
             if isinstance(error, LoginRequired):
                 self.retry_download = False
@@ -513,11 +560,15 @@ class DownloaderApp(App[None]):
         try:
             await self.session.close()
         finally:
+            if self._owns_log_handler:
+                close_logging(self._log_handler)
+                self._log_handler = None
             if self._driver is not None and not self.is_headless:
                 self._driver.write(self.logo.clear() + "\x1b[0 q\x1b[?25h"
                                    + ("\x1b]112\x07" if self.native_cursor_color else ""))
                 self._driver.flush()
 
 
-def main() -> None:
-    DownloaderApp().run()
+def main(*, location: DataLocation | None = None, config_store: ConfigStore | None = None,
+         config: AppConfig | None = None) -> None:
+    DownloaderApp(location=location, config_store=config_store, config=config).run()

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import main
-from downloader.launcher import launch, restore_streams
+from downloader.launcher import launch, restore_streams, show_startup_error
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows console and Windows Terminal entry")
@@ -29,6 +29,16 @@ class WindowsStartupTests(unittest.TestCase):
             self.assertIn("归档;tools'' test", command)
             self.assertIn("--terminal-child", command)
             self.assertIn("--terminal-smoke-test", command)
+
+    def test_direct_cli_flags_stay_in_place_without_launching_wt(self):
+        for flag in ("--version", "--help", "-h"):
+            with self.subTest(flag=flag):
+                with (patch.object(sys, "argv", ["program.exe", flag]),
+                      patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=0),
+                      patch("ctypes.windll.kernel32.AttachConsole", return_value=0),
+                      patch("subprocess.run") as started):
+                    self.assertTrue(launch())
+                    started.assert_not_called()
 
     def test_existing_console_and_attached_parent_stay_in_place(self):
         for count, attached in ((2, 0), (0, 1)):
@@ -107,6 +117,14 @@ class WindowsStartupTests(unittest.TestCase):
                 launch()
             self.assertEqual(error.exception.code, 1)
             self.assertNotIn("private-path", message.call_args.args[1])
+
+    def test_show_startup_error_uses_messagebox_when_frozen_without_parent_console(self):
+        with (patch.object(sys, "frozen", True, create=True),
+              patch("downloader.launcher.has_parent_console", return_value=False),
+              patch("ctypes.windll.user32.MessageBoxW") as message):
+            show_startup_error("便携数据目录不可写")
+            message.assert_called_once()
+            self.assertIn("便携数据目录不可写", message.call_args.args[1])
 
     def test_source_offline_smoke_does_not_open_a_terminal(self):
         output = io.StringIO()

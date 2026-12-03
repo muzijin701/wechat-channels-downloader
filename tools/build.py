@@ -1,7 +1,8 @@
-"""Build one platform's portable package, then execute its offline smoke check."""
+"""Build one platform's flat portable package, verify it offline, and write SHA256SUMS.txt."""
 
 from __future__ import annotations
 
+import hashlib
 import os
 import platform
 import plistlib
@@ -10,8 +11,9 @@ import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import tarfile
+import tempfile
+import tomllib
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
@@ -19,7 +21,61 @@ from urllib.parse import quote
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from downloader import __version__ as APP_VERSION
+
 NAME = "wechat-channels-downloader"
+INSTALL_MARKER = ".wechat-channels-downloader-install"
+
+
+def read_project_version(root: Path = ROOT) -> str:
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    return str(data["project"]["version"])
+
+
+def platform_tag(system_name: str | None = None, machine_name: str | None = None) -> str:
+    sys_name = (system_name or platform.system()).lower()
+    if sys_name == "darwin":
+        sys_name = "macos"
+    machine = (machine_name or platform.machine()).lower()
+    arch_map = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}
+    arch = arch_map.get(machine, machine)
+    return f"{sys_name}-{arch}"
+
+
+def _has_existing_user_data(package: Path) -> bool:
+    if package.is_symlink():
+        return True
+    downloads = package / "downloads"
+    if os.path.lexists(downloads):
+        return True
+    data_dir = package / "data"
+    if os.path.lexists(data_dir):
+        if data_dir.is_symlink() or not data_dir.is_dir():
+            return True
+        if any(data_dir.iterdir()):
+            return True
+    return False
+
+
+def _write_sha256sums(dist_dir: Path, archive_path: Path, version: str) -> Path:
+    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    sums_path = dist_dir / "SHA256SUMS.txt"
+    prefix = f"{NAME}-{version}-"
+    existing: list[str] = []
+    if sums_path.is_file():
+        for line in sums_path.read_text(encoding="utf-8").splitlines():
+            parts = line.strip().split("  ", 1)
+            if len(parts) != 2:
+                continue
+            name = parts[1]
+            if name != archive_path.name and name.startswith(prefix) and (dist_dir / name).is_file():
+                existing.append(line.strip())
+    existing.append(f"{digest}  {archive_path.name}")
+    sums_path.write_text("\n".join(sorted(existing)) + "\n", encoding="utf-8")
+    return sums_path
 
 
 def create_launcher(package: Path, system: str) -> None:
@@ -64,10 +120,57 @@ def create_launcher(package: Path, system: str) -> None:
         launcher.chmod(0o755)
 
 
+def write_flat_archive(package: Path, archive_path: Path, system: str) -> list[str]:
+    """Package `package` contents flat at archive root with an empty `data/` marker directory."""
+    if system == "windows":
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+            zipped.writestr(zipfile.ZipInfo("data/"), "")
+            for item in sorted(package.rglob("*")):
+                rel = item.relative_to(package)
+                if rel.parts[0] in ("data", "downloads"):
+                    continue
+                if item.is_file():
+                    zipped.write(item, arcname=rel.as_posix())
+        with zipfile.ZipFile(archive_path) as zipped:
+            return zipped.namelist()
+
+    with tarfile.open(archive_path, "w:gz") as tarred:
+        data_info = tarfile.TarInfo("data")
+        data_info.type = tarfile.DIRTYPE
+        data_info.mode = 0o755
+        tarred.addfile(data_info)
+        for entry in sorted(package.iterdir()):
+            if entry.name in ("data", "downloads"):
+                continue
+            tarred.add(entry, arcname=entry.name)
+    with tarfile.open(archive_path) as tarred:
+        return tarred.getnames()
+
+
+def validate_archive_members(members: list[str], binary_name: str) -> None:
+    normalized = [name.lstrip("./") for name in members]
+    has_empty_data = any(name in ("data", "data/") for name in normalized)
+    if not has_empty_data:
+        raise SystemExit("归档缺少空的便携 data/ 目录标记。")
+    if any(name.startswith("data/") and name != "data/" for name in normalized):
+        raise SystemExit("归档中的 data/ 目录不为空，已拒绝发布包含用户数据的归档。")
+    if any(name == "downloads" or name.startswith("downloads/") for name in normalized):
+        raise SystemExit("归档包含 downloads/ 目录，已拒绝发布包含用户数据的归档。")
+    if binary_name not in normalized:
+        raise SystemExit(f"归档未采用平铺布局：根目录缺少 {binary_name}。")
+    if any(name.startswith(f"{NAME}/") for name in normalized):
+        raise SystemExit("归档包含多余顶层目录，违反平铺归档约定。")
+
+
 def main() -> None:
+    version = read_project_version(ROOT)
+    if version != APP_VERSION:
+        raise SystemExit(f"版本号不一致：pyproject.toml={version}，downloader.__version__={APP_VERSION}")
+
     package = ROOT / "dist" / NAME
-    if package.is_symlink() or any(os.path.lexists(package / name) for name in ("data", "downloads")):
+    if _has_existing_user_data(package):
         raise SystemExit("拒绝覆盖包含便携数据的输出目录；请先将现有程序及 data/downloads 整体移到其他位置。")
+
     subprocess.run([sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"], cwd=ROOT, check=True)
     with sync_playwright() as playwright:
         executable = Path(playwright.chromium.executable_path)
@@ -107,6 +210,8 @@ def main() -> None:
         (package / document).write_text(readme, encoding="utf-8")
     shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", package / "_internal" / "THIRD_PARTY_NOTICES.md")
     shutil.copytree(ROOT / "licenses", package / "_internal" / "licenses", dirs_exist_ok=True)
+    (package / INSTALL_MARKER).write_text(f"{NAME} {version}\n", encoding="utf-8")
+
     system = platform.system().lower()
     create_launcher(package, system)
     binary = package / (NAME + (".exe" if system == "windows" else ""))
@@ -120,7 +225,15 @@ def main() -> None:
         manifest = ElementTree.fromstring(read_manifest_from_executable(str(binary)))
         policy = manifest.find(".//{http://schemas.microsoft.com/SMI/2024/WindowsSettings}consoleAllocationPolicy")
         assert policy is not None and policy.text == "detached", "Console allocation policy is missing"
+
     with tempfile.TemporaryDirectory() as working_directory:
+        version_out = subprocess.run(
+            [str(binary), "--version"], cwd=working_directory, check=True,
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+        )
+        assert version_out.stdout.strip() == f"{NAME} {version}", f"Unexpected --version output: {version_out.stdout!r}"
+        subprocess.run([str(binary), "--help"], cwd=working_directory, check=True,
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
         subprocess.run([str(binary), "--smoke-test"], cwd=working_directory, check=True, timeout=120)
         if system == "windows":
             with tempfile.TemporaryDirectory(prefix="启动100% !' & ", dir=ROOT / "build") as directory:
@@ -131,26 +244,28 @@ def main() -> None:
         if os.name == "posix":
             subprocess.run([sys.executable, str(ROOT / "tools" / "check_terminal.py"), str(binary)],
                            cwd=working_directory, check=True, timeout=90)
-    assert not (package / "data").exists(), "Smoke check must not ship login state"
-    assert not (package / "downloads").exists(), "Smoke check must not ship downloaded content"
+
+    assert not (package / "data").exists(), "Smoke check must not write data into package dir"
+    assert not (package / "downloads").exists(), "Smoke check must not write downloads into package dir"
     assert {path.name for path in package.glob("*.md")} == {"README.md", "README.en.md"}, "Unexpected package documents"
     assert not (package / "docs").exists(), "Development documents must not be distributed"
     assert (package / "_internal" / "licenses").is_dir(), "Third-party licenses are missing"
-    machine = platform.machine().lower()
-    architecture = "x64" if machine in ("amd64", "x86_64") else "arm64" if machine in ("aarch64", "arm64") else machine
-    archive = shutil.make_archive(str(ROOT / "dist" / f"{NAME}-{system}-{architecture}"),
-                                  "zip" if system == "windows" else "gztar", ROOT / "dist", NAME)
-    if system == "windows":
-        with zipfile.ZipFile(archive) as zipped:
-            members = zipped.namelist()
-    else:
-        with tarfile.open(archive) as tarred:
-            members = tarred.getnames()
-    if any(name == f"{NAME}/{private}" or name.startswith(f"{NAME}/{private}/")
-           for name in members for private in ("data", "downloads")):
-        Path(archive).unlink()
-        raise SystemExit("归档期间发现用户数据，已取消生成压缩包；本地数据保留。")
-    print(archive)
+
+    tag = platform_tag()
+    ext = "zip" if system == "windows" else "tar.gz"
+    archive_path = ROOT / "dist" / f"{NAME}-{version}-{tag}.{ext}"
+    members = write_flat_archive(package, archive_path, system)
+    try:
+        validate_archive_members(members, binary.name)
+    except BaseException:
+        archive_path.unlink(missing_ok=True)
+        raise
+
+    # Create empty portable marker in unpacked dist/ for convenient local testing.
+    (package / "data").mkdir(exist_ok=True)
+    sums_path = _write_sha256sums(ROOT / "dist", archive_path, version)
+    print(archive_path)
+    print(sums_path)
 
 
 if __name__ == "__main__":

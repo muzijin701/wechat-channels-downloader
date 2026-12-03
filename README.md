@@ -14,11 +14,11 @@
 ## 能做什么
 
 - 下载视频、图文图片，以及可取得的封面、背景音乐等附件。
-- 保留正文、作者和发布时间，并生成浏览页面。
+- 保留正文、作者和发布时间，并生成离线浏览页面。
 
 ## 1. 安装并打开
 
-### 包管理器（推荐）
+### 包管理器（推荐，安装模式）
 
 - **Windows (Scoop)**：
   ```powershell
@@ -31,7 +31,7 @@
   brew install wechat-channels-downloader
   ```
 
-### 一键安装脚本
+### 一键安装脚本（安装模式）
 
 - **Windows (PowerShell)**：
   ```powershell
@@ -42,22 +42,22 @@
   curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/install.sh | sh
   ```
 
-安装后可在终端直接输入 `wechat-channels-downloader` 或短命令别名 **`wcd`** 启动。
+安装后可在终端直接输入 `wechat-channels-downloader` 或短命令别名 **`wcd`** 启动；程序目录与数据目录分离，用户配置、登录态、日志与默认下载保存在 `~/.wechat-channels-downloader`，升级不会覆盖个人数据。
 
-### 手动下载
+### 手动下载便携包（便携模式）
 
-到 [Releases 下载页面](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)，选择适合自己电脑的文件：
+到 [Releases 下载页面](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)，选择适合自己电脑的文件（压缩包根目录平铺，附带空 `data/` 目录）：
 
 | 电脑 | 下载文件名的结尾 | 解压后打开 |
 | --- | --- | --- |
-| Windows 11，64 位 | `windows-x64.zip` | `wechat-channels-downloader.exe` |
-| Mac，Apple 芯片 | `darwin-arm64.tar.gz` | `wechat-channels-downloader.app` |
-| Mac，Intel 芯片 | `darwin-x64.tar.gz` | `wechat-channels-downloader.app` |
-| Ubuntu 24.04，64 位 | `linux-x64.tar.gz` | `wechat-channels-downloader.desktop` |
+| Windows 11，64 位 | `windows-x86_64.zip` | `wechat-channels-downloader.exe` |
+| Mac，Apple 芯片 | `macos-arm64.tar.gz` | `wechat-channels-downloader.app` |
+| Mac，Intel 芯片 | `macos-x86_64.tar.gz` | `wechat-channels-downloader.app` |
+| Ubuntu 24.04，64 位 | `linux-x86_64.tar.gz` | `wechat-channels-downloader.desktop` |
 
 Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型。各平台的验证边界见[开发与排查指南](docs/development.md#验证范围与平台边界)。
 
-**先完整解压，再打开程序。** 保留解压后的所有文件和文件夹，不能只拿走一个 EXE 或 `.app`。Windows 解压路径请避开分号 `;`。
+**先新建空文件夹完整解压，再打开程序。** 保留解压后的所有文件和 `data/` 目录，不能只拿走一个 EXE 或 `.app`。Windows 解压路径请避开分号 `;`。便携包内存在 `data/` 即锁定便携模式，所在目录必须可写。
 
 程序打开的是可点击的终端界面。macOS 首次打开可能出现来源或终端控制权限提示；目前应用未签名、公证，请先确认下载来源。Ubuntu 桌面可能需要先允许启动；缺少系统运行库时请查看[开发与排查指南](docs/development.md)。
 
@@ -68,17 +68,41 @@ Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型
 3. 复制一条以 `https://weixin.qq.com/sph/` 开头的视频号分享链接，粘贴到输入框。
 4. 点击“下载”，或在输入框按 **Enter**。等待界面显示下载结果。
 
-二维码显示不全时，把窗口放大。右上角“外观”可以选择跟随系统、浅色或深色，下次打开会记住选择。
+二维码显示不全时，把窗口放大。右上角“外观”可以选择跟随系统、浅色或深色，选择会自动保存到 `config.json`。
 
-## 3. 查看下载结果
+## 3. 查看下载结果与配置
 
-点击“下载目录”，打开程序旁边的 `downloads` 文件夹。每条内容单独放在一个文件夹中，重复下载会新建文件夹，不覆盖旧文件。
+点击“下载目录”（或按 **Ctrl+O**）打开当前下载目录。默认位置在**数据目录**下的 `downloads/`：
+- **便携模式**：`<解压目录>/data/downloads/`
+- **安装模式**：`~/.wechat-channels-downloader/downloads/`
 
-视频和图片可以直接打开。打开同一文件夹中的 **`index.html`**，可一起查看正文、作者、发布时间和下载的内容。
+每条内容单独放在一个文件夹中，重复下载会新建文件夹，不覆盖旧文件。视频和图片可以直接打开；打开同一文件夹中的 **`index.html`**，可一起查看正文、作者、发布时间和下载的内容。
+
+如需自定义下载目录或日志级别，关闭程序后编辑数据目录内的 `config.json`（首次启动自动生成）：
+
+```json
+{
+  "version": 1,
+  "ui": {
+    "appearance": "system"
+  },
+  "download": {
+    "dir": ""
+  },
+  "logging": {
+    "level": "info"
+  }
+}
+```
+
+- `download.dir` 留空使用默认 `downloads/`，支持 `~` 或自定义路径（相对路径基于当前数据目录解析）。
+- 运行日志保存在 `<数据目录>/logs/app.log`（超过 1 MiB 自动轮转为单份 `app.log.prev`），不含登录态或原始链接。
 
 显示“部分完成”时，请展开失败详情：成功的文件已经保留，可以稍后重试。视频在浏览页面中无法播放时，试试用电脑上的视频播放器打开视频文件。
 
 ## 常见问题
+
+**从 v0.2.0 升级后旧登录态或下载在哪里？** 新版采用程序与数据分离布局，不自动迁移旧路径。安装模式用户可将旧安装目录中的 `data/session.json` 和 `downloads/` 手动移至 `~/.wechat-channels-downloader/`；便携模式用户可将旧 `downloads/` 移入 `data/downloads/`（或通过 `config.json` 的 `download.dir` 指向原目录）。
 
 **能一次下载整个账号吗？** 目前一次下载一条分享链接，具体可下载的内容以结果为准。
 
@@ -86,15 +110,15 @@ Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型
 
 **为什么有些终端没有 Logo 图片？** 图片显示取决于终端能力；不支持时会显示简洁文字版，下载功能照常使用。运行中修改终端字号或屏幕缩放后，请重启程序。
 
-**通过 SSH 运行时，为什么浅色或渐变颜色失真？** 可能是 SSH 会话没有声明支持真彩色，导致颜色被降级为 256 色并出现渐变分块。若本地使用 Windows Terminal 等支持真彩色的终端，先按 **Ctrl+Q** 退出，再在服务器的解压目录运行：
+**通过 SSH 运行时，为什么浅色或渐变颜色失真？** 可能是 SSH 会话没有声明支持真彩色，导致颜色被降级为 256 色并出现渐变分块。若本地使用 Windows Terminal 等支持真彩色的终端，先按 **Ctrl+Q** 退出，再以真彩色变量启动：
 
 ```sh
-COLORTERM=truecolor ./wechat-channels-downloader
+COLORTERM=truecolor wechat-channels-downloader
 ```
 
 这只对本次启动生效，更多排查见[SSH 颜色说明](docs/development.md#ssh-颜色失真)。
 
-**登录信息放在哪里？** 程序旁的 `data` 文件夹保存登录信息和外观选择；Mac 上它在 `.app` 外面。请勿公开分享 `data`，下载目录中的原始信息也可能含临时访问链接。需要重新扫码时，先关闭程序，再删除 `data/session.json`。
+**登录信息放在哪里？** 数据目录中的 `session.json` 保存登录态，`config.json` 保存外观与下载配置（便携模式位于程序旁 `data/`，安装模式位于 `~/.wechat-channels-downloader`）。请勿公开分享数据目录，下载目录中的原始信息也可能含临时访问链接。需要重新扫码时，先关闭程序，再删除 `session.json`。
 
 ## 常用快捷键
 

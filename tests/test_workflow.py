@@ -17,7 +17,9 @@ from textual.color import Color
 from textual.geometry import Size
 
 from downloader.app import DownloaderApp
+from downloader.config import ConfigError
 from downloader.logo import probe_terminal, sixel
+from downloader.paths import DataLocation
 
 
 class WorkflowTests(unittest.IsolatedAsyncioTestCase):
@@ -25,8 +27,10 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        (self.root / "data").mkdir()
-        self.state = self.root / "data" / "session.json"
+        self.data_dir = self.root / "data"
+        self.data_dir.mkdir()
+        self.downloads = self.data_dir / "downloads"
+        self.state = self.data_dir / "session.json"
         self.state.write_text(json.dumps({
             "cookies": [{"name": "session", "value": "test-secret", "domain": "yuanbao.tencent.com",
                          "path": "/", "expires": -1, "httpOnly": True, "secure": True, "sameSite": "Lax"}],
@@ -158,8 +162,9 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         raise AssertionError("Unexpected external request")
 
     @asynccontextmanager
-    async def running(self, size=(110, 50), *, notifications=False):
-        app = DownloaderApp(root=self.root, transport=httpx.MockTransport(self.external), browser_setup=self.browser_setup)
+    async def running(self, size=(110, 50), *, notifications=False, source="portable"):
+        location = DataLocation(root=self.data_dir, source=source, program_dir=self.root)
+        app = DownloaderApp(location=location, transport=httpx.MockTransport(self.external), browser_setup=self.browser_setup)
         self.active_app = app
         async with app.run_test(size=size, notifications=notifications) as pilot:
             yield app, pilot
@@ -182,12 +187,12 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_valid_session_downloads_a_complete_video_through_tui(self):
         self.parse_data.update({"author": "发布者", "yuanbao_only": "第一步独有信息"})
-        old = self.root / "downloads" / "old" / "yuanbao.json"
+        old = self.downloads / "old" / "yuanbao.json"
         old.parent.mkdir(parents=True)
         old.write_bytes(b"preserve-old-archive")
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
-            archive = self.root / "downloads" / "发布者_测试视频"
+            archive = self.downloads / "发布者_测试视频"
             self.assertTrue(archive.is_dir(), self.status(app))
             self.assertEqual(next(archive.glob("发布者_测试视频*.mp4")).read_bytes(), b"complete-video")
             self.assertEqual(json.loads((archive / "parse.json").read_text(encoding="utf-8"))["data"], self.parse_data)
@@ -231,9 +236,9 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             with patch("os.startfile", create=True) as windows_open, patch("subprocess.Popen") as unix_open:
                 await pilot.press("ctrl+o")
                 if sys.platform == "win32":
-                    windows_open.assert_called_once_with(self.root / "downloads")
+                    windows_open.assert_called_once_with(self.downloads)
                 else:
-                    self.assertEqual(unix_open.call_args.args[0][-1], str(self.root / "downloads"))
+                    self.assertEqual(unix_open.call_args.args[0][-1], str(self.downloads))
 
     def operating_system_appearance(self, dark):
         if sys.platform == "win32":
@@ -358,7 +363,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(app.screen.styles.background, Color.parse("#14121E"))
                 self.assertEqual(app.query_one(Input).value, "https://weixin.qq.com/sph/fixture")
                 self.assertFalse(app.query_one(Input).disabled)
-                self.assertEqual(json.loads((self.root / "data" / "appearance.json").read_text())["theme"], "dark")
+                self.assertEqual(json.loads((self.data_dir / "config.json").read_text(encoding="utf-8"))["ui"]["appearance"], "dark")
                 self.assertEqual(self.state.read_bytes(), before)
                 await pilot.click(app.query_one(Input))
                 await pilot.press("enter")
@@ -371,14 +376,19 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
                 self.assertEqual(app.query_one("#theme-mode", Select).value, "light")
                 await self.choose_theme(pilot, "system")
-                self.assertEqual(json.loads((self.root / "data" / "appearance.json").read_text())["theme"], "system")
+                self.assertEqual(json.loads((self.data_dir / "config.json").read_text(encoding="utf-8"))["ui"]["appearance"], "system")
         with self.operating_system_appearance(True):
             async with self.running() as (app, pilot):
                 await self.wait_for(pilot, lambda: not app.query_one(Input).disabled and app.theme == "channels-dark")
                 self.assertEqual(app.query_one("#theme-mode", Select).value, "system")
 
-    async def test_automatic_theme_tracks_os_changes_and_handles_unavailable_or_invalid_preferences(self):
-        (self.root / "data" / "appearance.json").write_text('{"theme": ["invalid"]}', encoding="utf-8")
+    async def test_automatic_theme_tracks_os_changes_and_rejects_corrupt_config_without_overwrite(self):
+        corrupt = '{"version": 1, "ui": {"appearance": ["invalid"]}}'
+        (self.data_dir / "config.json").write_text(corrupt, encoding="utf-8")
+        with self.assertRaises(ConfigError):
+            DownloaderApp(location=DataLocation(root=self.data_dir, source="portable", program_dir=self.root))
+        self.assertEqual((self.data_dir / "config.json").read_text(encoding="utf-8"), corrupt)
+        (self.data_dir / "config.json").unlink()
         with self.operating_system_appearance(None):
             async with self.running() as (app, pilot):
                 await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
@@ -392,10 +402,11 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(app.theme, "channels-dark")
 
     async def test_theme_save_failure_is_visible_and_does_not_disrupt_download(self):
-        (self.root / "data" / "appearance.json").mkdir()
         before = self.state.read_bytes()
         async with self.running(notifications=True) as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
+            (self.data_dir / "config.json").unlink()
+            (self.data_dir / "config.json").mkdir()
             await self.choose_theme(pilot, "dark")
             self.assertEqual(app.theme, "channels-dark")
             await self.wait_for(pilot, lambda: bool(app.query("Toast")))
@@ -426,14 +437,18 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.query_one(Input).value, "https://weixin.qq.com/sph/fixture")
             gate.set()
             await self.wait_for(pilot, lambda: "下载完成" in self.status(app))
-            self.assertEqual(next((self.root / "downloads").rglob("*.mp4")).read_bytes(), b"first-second")
+            self.assertEqual(next(self.downloads.rglob("*.mp4")).read_bytes(), b"first-second")
 
     @unittest.skipUnless(sys.platform == "linux", "Linux portable Desktop Entry icon relocation")
-    async def test_linux_launcher_icon_is_refreshed_in_the_portable_directory(self):
+    async def test_linux_launcher_icon_is_refreshed_only_in_portable_mode(self):
         launcher = self.root / "wechat-channels-downloader.desktop"
-        launcher.write_text("[Desktop Entry]\nType=Application\nIcon=/old-location/logo.png\nTerminal=true\n", encoding="utf-8")
+        original = "[Desktop Entry]\nType=Application\nIcon=/old-location/logo.png\nTerminal=true\n"
+        launcher.write_text(original, encoding="utf-8")
         launcher.chmod(0o755)
-        async with self.running() as (app, pilot):
+        async with self.running(source="home") as (app, pilot):
+            await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
+            self.assertEqual(launcher.read_text(encoding="utf-8"), original)
+        async with self.running(source="portable") as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
             text = launcher.read_text(encoding="utf-8")
             self.assertNotIn("old-location", text)
@@ -510,7 +525,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.media = {"/first.jpg": (b"first-image", "image/jpeg"), "/second.png": (b"second-image", "image/png")}
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
-            posts = list((self.root / "downloads").iterdir())
+            posts = list(self.downloads.iterdir())
             self.assertEqual(len(posts), 1, self.status(app))
             self.assertEqual(next(posts[0].glob("*_图片_001.jpg")).read_bytes(), b"first-image")
             self.assertEqual(next(posts[0].glob("*_图片_002.png")).read_bytes(), b"second-image")
@@ -541,7 +556,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                               for name in ("first", "cover", "parse-cover", "avatar", "icon")}})
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
-            archive = self.root / "downloads" / "发布者_全部资源"
+            archive = self.downloads / "发布者_全部资源"
             self.assertEqual(len(list(archive.glob("*.mp4"))), 2)
             self.assertEqual(next(archive.glob("*.m4a")).read_bytes(), b"original-audio")
             self.assertEqual(len(list(archive.glob("*.png"))), 5)
@@ -574,7 +589,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.query_one(Input).value, "https://weixin.qq.com/sph/fixture")
             self.assertTrue(app.query_one("#details").display)
             self.assertTrue(app.query_one("#details").collapsed)
-            archive = self.root / "downloads" / "测试视频"
+            archive = self.downloads / "测试视频"
             self.assertEqual(next(archive.glob("*.mp4")).read_bytes(), b"complete-video")
             self.assertEqual(next(archive.glob("*.m4a")).read_bytes(), b"music-after-failure")
             self.assertFalse(list(archive.glob("*.part")))
@@ -591,7 +606,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("ctrl+r")
             await self.wait_for(pilot, lambda: self.status(app).startswith("下载完成"))
             self.assertEqual(app.query_one(Input).value, "")
-            self.assertEqual(len(list((self.root / "downloads").iterdir())), 2)
+            self.assertEqual(len(list(self.downloads.iterdir())), 2)
 
     async def test_second_parse_failure_preserves_the_first_response_and_explanation(self):
         self.parse_data.update({"author": "发布者", "desc": "仅元宝说明", "extra": {"keep": True}})
@@ -599,7 +614,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("失败", self.status(app))
-            archive = self.root / "downloads" / "发布者_仅元宝说明"
+            archive = self.downloads / "发布者_仅元宝说明"
             self.assertTrue((archive / "index.html").exists())
             self.assertEqual(json.loads((archive / "parse.json").read_text(encoding="utf-8"))["data"], self.parse_data)
             self.assertFalse((archive / "feed.json").exists())
@@ -623,7 +638,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("enter")
             await self.wait_for(pilot, started.is_set)
             await pilot.press("ctrl+q")
-        archive = self.root / "downloads" / "中断测试"
+        archive = self.downloads / "中断测试"
         self.assertEqual(next(archive.glob("*_图片_001.jpg")).read_bytes(), b"complete-first")
         self.assertFalse(list(archive.glob("*_图片_002.jpg")))
         self.assertFalse(list(archive.glob("*.part")))
@@ -708,7 +723,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("完成", self.status(app))
-            archive = self.root / "downloads" / "fixture"
+            archive = self.downloads / "fixture"
             self.assertEqual(next(archive.glob("*.jpg")).read_bytes(), b"image-only")
             self.assertIn('<p id="description"></p>', (archive / "index.html").read_text(encoding="utf-8"))
 
@@ -716,17 +731,17 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot, "https://evil.invalid/sph/fixture")
             self.assertIn("请输入", self.status(app))
-            self.assertEqual(list((self.root / "downloads").iterdir()), [])
+            self.assertFalse(self.downloads.exists())
 
     async def test_incomplete_media_is_removed_but_information_and_existing_content_survive(self):
         self.media_length = 1000
-        existing = self.root / "downloads" / "existing"
+        existing = self.downloads / "existing"
         existing.mkdir(parents=True)
         (existing / "video.mp4").write_bytes(b"keep-me")
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("不完整", self.status(app))
-            archive = self.root / "downloads" / "测试视频"
+            archive = self.downloads / "测试视频"
             self.assertIn("失败", self.status(app))
             self.assertTrue((archive / "index.html").exists())
             self.assertEqual(len(list(archive.glob("*.json"))), 2)
@@ -739,7 +754,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("失败", self.status(app))
-            archive = self.root / "downloads" / "测试视频"
+            archive = self.downloads / "测试视频"
             self.assertFalse(list(archive.glob("*.mp4")))
             self.assertFalse(list(archive.glob("*.part")))
 
@@ -755,7 +770,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertNotIn("失败", self.status(app))
-            self.assertEqual(next((self.root / "downloads").glob("*/*.mp4")).read_bytes(), content)
+            self.assertEqual(next(self.downloads.glob("*/*.mp4")).read_bytes(), content)
 
     async def test_archive_names_are_portable_and_repeated_downloads_preserve_safe_original_text(self):
         self.parse_data["author"] = "发布/者"
@@ -763,10 +778,10 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.feed["desc"] = body
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
-            first = next((self.root / "downloads").iterdir())
+            first = next(self.downloads.iterdir())
             original = next(first.glob("*.mp4")).read_bytes()
             await self.submit(app, pilot)
-            archives = list((self.root / "downloads").iterdir())
+            archives = list(self.downloads.iterdir())
             self.assertEqual(len(archives), 2)
             second = next(path for path in archives if path != first)
             self.assertEqual(second.name, first.name + "_2")
@@ -789,7 +804,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("受支持", self.status(app))
-            archive = self.root / "downloads" / "测试视频"
+            archive = self.downloads / "测试视频"
             self.assertFalse(list(archive.glob("*.mp4")))
             self.assertTrue((archive / "index.html").exists())
             self.assertNotIn("test-secret", self.status(app))
@@ -808,23 +823,42 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unwritable_data_location_is_reported_without_fallback(self):
         import shutil
-        shutil.rmtree(self.root / "data")
-        (self.root / "data").write_bytes(b"existing-file")
-        async with self.running() as (app, pilot):
-            await self.wait_for(pilot, lambda: "失败" in self.status(app))
-            self.assertTrue(app.query_one(Input).disabled)
-            self.assertEqual((self.root / "data").read_bytes(), b"existing-file")
+        shutil.rmtree(self.data_dir)
+        self.data_dir.write_bytes(b"existing-file")
+        with self.assertRaises(ConfigError):
+            DownloaderApp(location=DataLocation(root=self.data_dir, source="portable", program_dir=self.root))
+        self.assertEqual(self.data_dir.read_bytes(), b"existing-file")
 
-    async def test_unwritable_archive_location_explains_storage_failure_without_overwrite(self):
+    async def test_unwritable_archive_location_does_not_block_login_and_explains_storage_failure(self):
+        self.downloads.write_bytes(b"preserve-existing-file")
         async with self.running() as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
-            downloads = self.root / "downloads"
-            downloads.rmdir()
-            downloads.write_bytes(b"preserve-existing-file")
             await self.submit(app, pilot)
             self.assertIn("写入", self.status(app))
             self.assertIn("空间", self.status(app))
-            self.assertEqual(downloads.read_bytes(), b"preserve-existing-file")
+            self.assertEqual(self.downloads.read_bytes(), b"preserve-existing-file")
+
+    async def test_custom_download_dir_and_log_privacy_in_workflow(self):
+        (self.data_dir / "config.json").write_text(
+            json.dumps({"version": 1, "ui": {"appearance": "system"}, "download": {"dir": "custom_out"}, "logging": {"level": "debug"}}),
+            encoding="utf-8",
+        )
+        custom_dir = self.data_dir / "custom_out"
+        async with self.running() as (app, pilot):
+            await self.submit(app, pilot)
+            self.assertTrue((custom_dir / "测试视频").is_dir())
+            with patch("os.startfile", create=True) as windows_open, patch("subprocess.Popen") as unix_open:
+                await pilot.press("ctrl+o")
+                if sys.platform == "win32":
+                    windows_open.assert_called_once_with(custom_dir)
+                else:
+                    self.assertEqual(unix_open.call_args.args[0][-1], str(custom_dir))
+        log_file = self.data_dir / "logs" / "app.log"
+        self.assertTrue(log_file.is_file())
+        log_text = log_file.read_text(encoding="utf-8")
+        self.assertIn("event=download_done", log_text)
+        self.assertNotIn("test-secret", log_text)
+        self.assertNotIn("https://", log_text)
 
     async def test_expired_qr_reports_failure_without_replacing_saved_session(self):
         self.login_mode = True
@@ -904,7 +938,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running() as (app, pilot):
             await self.submit(app, pilot)
             self.assertIn("完成", self.status(app))
-            self.assertEqual(next((self.root / "downloads").glob("*/*_图片_001.jpg")).read_bytes(), b"jpeg-content")
+            self.assertEqual(next(self.downloads.glob("*/*_图片_001.jpg")).read_bytes(), b"jpeg-content")
 
     async def test_pixel_logo_collapses_on_short_qr_screen_and_sixel_supports_256_colors(self):
         import re
