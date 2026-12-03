@@ -23,6 +23,6 @@ a = Analysis([str(root / "main.py")], pathex=[str(root)], binaries=binaries, dat
              hiddenimports=hiddenimports)
 pyz = PYZ(a.pure)
 console = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name, console=True,
-              manifest=str(root / "tools" / "windows.manifest"),
+              manifest=str(root / "scripts" / "windows.manifest"),
               icon=str(root / "downloader" / "assets" / "logo.ico"))
 COLLECT(console, a.binaries, a.datas, name=name)

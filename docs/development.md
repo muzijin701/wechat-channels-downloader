@@ -2,7 +2,7 @@
 
 [普通用户使用指南](../README.md) · [English user guide](../README.en.md) · [词汇表](../GLOSSARY.md)
 
-本文面向源码使用者和维护者。关键架构决策见 [Windows 单 Console EXE](adr/0002-windows-single-console-exe.md)、[紫色扁平界面与个人标识](adr/0003-purple-flat-ui-and-personal-logo.md)、[两级数据目录、单一 config.json 与纯文件轮转日志](adr/0004-two-tier-data-dir-config-and-logging.md) 与 [GitHub Actions 四平台自动化发布流水线](adr/0005-github-actions-release-pipeline.md)。
+本文面向源码使用者和维护者。关键取舍见 [架构决策](adr/)。
 
 ## 源码运行
 
@@ -20,7 +20,7 @@ uv run --locked python main.py
 
 已有终端中运行便携程序：Windows 为 `./wechat-channels-downloader.exe`，Linux/macOS 为 `./wechat-channels-downloader`。Linux 服务器需要带终端的 SSH 会话，例如 `ssh -t 主机 'cd 解压目录 && ./wechat-channels-downloader'`。
 
-## 检查
+## 检查与人工验收
 
 ```sh
 uv run --locked mypy
@@ -28,27 +28,25 @@ uv run --locked python -m unittest discover -s tests -v
 uv run --locked python main.py --smoke-test
 ```
 
-测试从 TUI 用户流程运行真实 Chromium，只模拟元宝、微信及媒体等外部服务，并使用临时目录。`--smoke-test` 与 `--terminal-smoke-test` 使用隔离的临时**数据目录**，不读取本机真实登录态。
+自动检查使用真实 Chromium、临时目录和模拟服务，不读取真实登录态。它覆盖 TUI 流程、打包产物的离线启动和安装升级。Linux/macOS 还测试真实 PTY 退出恢复；Windows 不运行该 POSIX 检查。可单独验证源码入口：
 
-Linux/macOS 的完整测试还检查真实 PTY 的退出恢复。单独检查源码入口：
 
 ```sh
-uv run --locked python tools/check_terminal.py "$PWD/.venv/bin/python" "$PWD/main.py"
+uv run --locked python scripts/check_terminal.py "$PWD/.venv/bin/python" "$PWD/main.py"
 ```
 
-该检查通过 `--terminal-smoke-test` 运行真实终端驱动、外观切换、输入和正常退出；macOS 只排除内核管理的 PENDIN 状态位。Windows 明确跳过 POSIX PTY 检查，需分别记录实际 Windows 控制台/Terminal 验证。
-
-扫码、真实线上下载、视频解码、系统剪贴板、实际终端视觉和文件管理器双击需要目标环境单独验收。模拟流程、截图或较新系统的检查不能代替这些结果。
+用户手动验收：在目标桌面系统双击启动，用自己的微信扫码登录，验证会话复用；用有权保存的真实视频与图文检查下载、离线页面及本地播放；按需检查剪贴板和终端显示。记录实际测过的系统，不把 CI 当成人工验收。
 
 ## 打包
 
 ```sh
-uv run --locked python tools/build.py
+uv run --locked python scripts/build.py
+uv run --locked python scripts/check_install.py
 ```
 
-构建必须在目标系统上运行，不能从 Windows 交叉生成 Linux/macOS 包。脚本校验 `pyproject.toml` 与 `downloader/__init__.py` 版本一致，生成 `dist/wechat-channels-downloader/`、平铺压缩包 `dist/wechat-channels-downloader-<version>-<os>-<arch>.(zip|tar.gz)` 与 `dist/SHA256SUMS.txt`，携带 Chromium、应用依赖、内部许可、安装标记 `.wechat-channels-downloader-install` 与空 `data/` 便携标记。
+在目标系统构建，不跨平台打包。脚本先在同级**构建暂存目录**完成程序构建、离线验证、平铺归档和 SHA-256 计算，再整体替换**构建产物目录** `dist/`。成功后只留下本次的程序目录、一个对应平台的**发布包**与 `SHA256SUMS.txt`；失败保留上次结果。软件包自带 Chromium、许可及空 `data/`。
 
-输出目录包含非空 `data/`、符号链接 `data` 或 `downloads/` 时会拒绝覆盖。先把旧程序与数据整体备份到其他位置；明确不再需要这些数据时再清理旧输出。构建后会从其他工作目录执行实际产物的 `--version`、`--help` 与 `--smoke-test` 检查，Windows 另检查单 EXE 的子系统、嵌入清单与特殊路径；Linux/macOS 另检查实际产物的 PTY 恢复；打包后校验归档仅包含空的 `data/` 标记目录且无顶层冗余目录。
+如果旧 `dist/` 下有非空或非普通的 `data/`、`downloads/` 或不安全的目录链接，构建会拒绝覆盖。先自行将旧程序和数据备份到 `dist/` 之外，再重新构建。安装检查用临时主目录测试首次安装和覆盖升级，不改真实 PATH 或用户数据。
 
 包顶层只分发 `README.md` 和 `README.en.md` 两份使用文档，其他文档链接转向公开仓库。README 宣传图直接引用仓库的 `docs/images/` 原图，避免向便携包复制整套开发文档；离线查看 README 时宣传图可能无法加载，不影响程序使用。
 
@@ -62,8 +60,7 @@ macOS 构建保留 Chromium 应用目录、符号链接与原有签名；`.app` 
 
 图标资产存放在 `downloader/assets/`，直接采用裁紧外围透明留白的个人紫色狸花猫圆角外框全身主标识：
 
-- `logo-light.png` / `logo-dark.png`（512×512 RGBA）：TUI 随当前外观模式切换渲染；
-- `logo.png`（512×512 RGBA）：供 Linux `.desktop` 启动器与宣传海报使用；
+- `logo.png` / `logo-dark.png`（512×512 RGBA）：TUI 浅色与深色图标；Linux `.desktop` 共用浅色图标，宣传海报使用深色图标；
 - `logo.ico`（16–256 多帧）与 `logo.icns`（1024×1024）：用于 Windows EXE 与 macOS `.app` 图标。
 
 TUI 探测到 Sixel 或 kitty 图片能力及像素格尺寸后绘制对应明暗版本（Sixel 使用 256 色调色板与 Lanczos 重采样），按可见单元格处理裁剪与遮挡；常规与中小窗口下按高度自适应 3–7 行（`110×40` 占 7 行、`80×24` 占 5 行、`60×20` 占 3 行），**显示微信登录二维码且窗口高度不足 32 行时自动收起**以免挤占二维码空间；无法确认能力、`NO_COLOR`、复用器或过窄过矮窗口同样回退为纯文字**品牌区**。像素格尺寸在启动时测量，更改字号或 DPI 后应重启。
@@ -75,13 +72,13 @@ TUI 探测到 Sixel 或 kitty 图片能力及像素格尺寸后绘制对应明�
 [宣传海报](images/宣传海报.png)为 1800×2400 的 3:4 静态 PNG，面向社交媒体。使用现有 Pillow、本地图标和两张使用截图绘制，不联网、不读取登录态：
 
 ```sh
-uv run --locked python tools/draw_poster.py
+uv run --locked python scripts/draw_poster.py
 ```
 
 脚本从自身位置查找素材，覆盖 `docs/images/宣传海报.png`，不改原始截图。默认使用 Windows 的微软雅黑常规和粗体；其他环境可显式传入已有中文字体（TTF、TTC 或 OTF）：
 
 ```sh
-uv run --locked python tools/draw_poster.py --font /path/to/Chinese-font.ttf
+uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf
 ```
 
 指定字体时所有文字使用该字体，字形与排版可能变化；超出标题或地址边界时检查会失败。固定随机种子使相同素材、字体及 Pillow 版本的绘制可重复。脚本自检尺寸、主要文字边界、截图裁剪范围、二维码留白及输出像素。
@@ -90,17 +87,17 @@ uv run --locked python tools/draw_poster.py --font /path/to/Chinese-font.ttf
 
 ## 验证范围与平台边界
 
-- **目标平台**：Windows 11 x64、Ubuntu 24.04 x64、macOS 14+（Intel 与 Apple Silicon）。单个平台通过不推断其他平台可用。
-- **自动化检查边界**：`mypy`、`unittest`（含真实 Chromium 与 Textual TUI 流程）、`--smoke-test`、四平台 CI 打包与 POSIX PTY 退出检查仅使用临时目录与模拟外部服务，不读取真实登录态或连接真实微信/元宝接口。
-- **人工验收边界**：真实微信扫码登录与复用、真实视频/图文下载、离线 HTML 媒体解码播放、文件管理器双击启动（含 Windows Terminal / `.app` / `.desktop`）、真彩色/Sixel/Kitty 终端实际观感均需在目标桌面环境单独验收。
+目标平台和最低系统版本见 [README](../README.md#支持的平台)，自动检查与用户人工验收的区别见[检查与人工验收](#检查与人工验收)。
 
 ## 运行问题排查
 
 | 现象 | 排查方式 |
 | --- | --- |
 | Windows 报 DLL 加载失败 | 先确认已完整解压，路径不含分号 `;`，且 `_internal/` 未缺失 |
+| macOS / Ubuntu 双击没有打开 | macOS 可能提示应用来源或终端控制权限，请先核实下载来源；Ubuntu 可在文件管理器中允许桌面快捷方式启动，或在终端直接运行 |
 | 启动提示便携目录不可写或配置错误 | 检查程序旁 `data/` 权限（非符号链接/只读目录）或修复/删除损坏的 `config.json`；程序不会静默回退或覆盖损坏配置 |
 | SSH 下浅色或渐变失真 | 检查真彩色声明，见下方 [SSH 颜色失真](#ssh-颜色失真) |
+| 终端不显示 Logo 图片 | 不支持图片的终端自动显示文字版，不影响下载；修改字体或屏幕缩放后重启程序 |
 | 二维码不完整 | 放大终端窗口，按状态区提示操作 |
 | 网络失败但此前已登录 | 优先重试，不删除旧登录态；明确过期时程序会重新扫码 |
 | 想重新扫码或恢复默认配置 | 关闭程序后，删除数据目录中对应的 `session.json` 或 `config.json` |
@@ -139,11 +136,13 @@ COLORTERM=truecolor ./wechat-channels-downloader
 - `logs/app.log`（及单份轮转备份 `app.log.prev`，1 MiB 上限）：仅挂在 `downloader` 专属 logger（`propagate=False`），严格过滤白名单事件字段，不写 `stdout`/`stderr`，不接入 `httpx`/`playwright`/root logger。
 - `downloads/`：默认**下载目录**，可在 `config.json` 中通过 `download.dir` 自定义（相对路径基于**数据目录**解析）。
 
+修改下载目录时先退出程序，编辑 `config.json` 的 `download.dir`，留空使用默认目录。升级后找不到旧数据时，见[升级与旧数据迁移](upgrade.md)。
+
 登录态、二维码及归档原始 JSON 可能包含敏感信息或时效访问参数，不进入公共日志、Git 或发布包。报告问题时只提供脱敏错误及复现条件。
 
 ## CI 与发布
 
-- [Verify and package](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Windows (`windows-2022`)、Ubuntu 24.04 x64、macOS 15 arm64、macOS 15 Intel 上执行类型检查、完整测试、构建及离线产物检查，并上传测试包 Artifacts。
-- [Release](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签（或 `workflow_dispatch`）触发：先在 `guard` 校验标签与 `pyproject.toml` / `downloader/__init__.py` 版本一致且禁止覆盖已公开 Release；再在四平台完成全量验证与打包；最后由 `publish` 汇总四平台平铺归档、统一生成 `SHA256SUMS.txt`、通过 `actions/attest-build-provenance` 生成构建溯源证明并自动发布 [Releases](https://github.com/MuZiJin701/wechat-channels-downloader/releases)。
+- [Verify and package](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
+- [Release](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明并公开 [Release](https://github.com/MuZiJin701/wechat-channels-downloader/releases)。版本说明链接至该版本的迁移指南。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
 
 更新用户流程时同步两份 README；开发细节维护在本文件，领域术语维护在 `GLOSSARY.md`，关键架构取舍记录在 `docs/adr/`。稳定代理规则见 [AGENTS.md](../AGENTS.md)。

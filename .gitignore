@@ -6,5 +6,7 @@ data/
 downloads/
 build/
 dist/
+.dist-stage-*/
+.dist-backup-*/
 *.spec
-!tools/windows.spec
+!scripts/windows.spec

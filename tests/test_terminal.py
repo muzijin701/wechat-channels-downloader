@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tools.check_terminal import check_terminal
+from scripts.check_terminal import check_terminal
 
 
 @unittest.skipUnless(os.name == "posix", "POSIX PTY check; Windows uses a different console driver")

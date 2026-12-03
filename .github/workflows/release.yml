@@ -115,7 +115,10 @@ jobs:
       - run: uv run --locked python -m unittest discover -s tests -v
 
       - name: Build package and verify bundled browser and terminal
-        run: uv run --locked python tools/build.py
+        run: uv run --locked python scripts/build.py
+
+      - name: Smoke-test installation and upgrade
+        run: uv run --locked python scripts/check_install.py
 
       - name: Validate Linux launcher
         if: runner.os == 'Linux'
@@ -130,6 +133,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
 
@@ -151,14 +155,36 @@ jobs:
         with:
           path: release-artifacts
 
-      - name: Collect archives and compute unified SHA256SUMS.txt
+      - name: Check release assets and SHA-256
         shell: bash
+        env:
+          TAG: ${{ needs.guard.outputs.tag }}
         run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          basename="wechat-channels-downloader-$version"
+          expected=(
+            "windows-2022/$basename-windows-x86_64.zip"
+            "ubuntu-24.04/$basename-linux-x86_64.tar.gz"
+            "macos-15/$basename-macos-arm64.tar.gz"
+            "macos-15-intel/$basename-macos-x86_64.tar.gz"
+          )
+          actual_count=$(find release-artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) | wc -l)
+          if [ "$actual_count" -ne "${#expected[@]}" ]; then
+            echo "::error::Unexpected number of release archives: $actual_count"
+            exit 1
+          fi
           mkdir -p release-files
-          find release-artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release-files/ \;
-          (cd release-files && sha256sum *.zip *.tar.gz | LC_ALL=C sort -k2 > SHA256SUMS.txt)
-          ls -lh release-files
-          cat release-files/SHA256SUMS.txt
+          for asset in "${expected[@]}"; do
+            cp "release-artifacts/release-$asset" release-files/ || exit 1
+            sums="release-artifacts/release-${asset%/*}/SHA256SUMS.txt"
+            tr -d '\r' < "$sums" | awk -v name="${asset##*/}" '
+              NF == 2 && $2 == name { count++; hash = $1 }
+              END { if (count != 1) exit 1; print hash "  " name }
+            ' || exit 1
+          done | LC_ALL=C sort -k2 > release-files/SHA256SUMS.txt
+          cd release-files
+          sha256sum --strict --check SHA256SUMS.txt
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
@@ -181,4 +207,5 @@ jobs:
           gh release create "$TAG" release-files/* \
             --title "wechat-channels-downloader $TAG" \
             --generate-notes \
+            --notes "升级与旧数据迁移 / Upgrades and data migration: [简体中文](https://github.com/$GH_REPO/blob/$TAG/docs/upgrade.md) · [English](https://github.com/$GH_REPO/blob/$TAG/docs/upgrade.en.md)" \
             --verify-tag

@@ -152,8 +152,8 @@ class TerminalLogo(Static):
         if protocol:
             assets = Path(__file__).with_name("assets")
             try:
-                for variant in ("light", "dark"):
-                    with Image.open(assets / f"logo-{variant}.png") as image:
+                for variant, filename in (("light", "logo.png"), ("dark", "logo-dark.png")):
+                    with Image.open(assets / filename) as image:
                         self.images[variant] = image.convert("RGBA")
             except (OSError, ValueError):
                 self.protocol = ""

@@ -32,7 +32,9 @@ jobs:
       - run: uv run --locked mypy
       - run: uv run --locked python -m unittest discover -s tests -v
       - name: Build package and verify bundled browser and terminal
-        run: uv run --locked python tools/build.py
+        run: uv run --locked python scripts/build.py
+      - name: Smoke-test installation and upgrade
+        run: uv run --locked python scripts/check_install.py
       - name: Validate Linux launcher
         if: runner.os == 'Linux'
         run: |

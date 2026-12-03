@@ -12,4 +12,6 @@ Status: accepted
 ## Consequences
 
 - 平台图标（`.ico` / `.icns` / `logo.png`）与双主题 TUI 图标（`logo-light.png` / `logo-dark.png`）随仓库直接分发，打包与 CI 不依赖外部资产路径。
+
+后续整理：`logo-light.png` 与 `logo.png` 的字节相同，现由 `logo.png` 同时承担浅色 TUI 和 Linux 桌面图标；深色 PNG 和平台图标保留不变。
 - 终端支持真图但处于矮窗扫码场景时自动回退为纯文字**品牌区**，扫码结束后恢复图标。

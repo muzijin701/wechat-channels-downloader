@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [tool.mypy]
-files = ["downloader", "main.py", "tools"]
+files = ["downloader", "main.py", "scripts"]
 strict = true
 
 [dependency-groups]

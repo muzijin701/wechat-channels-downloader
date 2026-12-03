@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from downloader import __version__ as APP_VERSION
+from downloader.paths import is_unsafe_link
 
 NAME = "wechat-channels-downloader"
 INSTALL_MARKER = ".wechat-channels-downloader-install"
@@ -46,39 +47,83 @@ def platform_tag(system_name: str | None = None, machine_name: str | None = None
 
 
 def _has_existing_user_data(package: Path) -> bool:
-    if package.is_symlink():
+    if os.path.lexists(package) and (is_unsafe_link(package) or not package.is_dir()):
         return True
     downloads = package / "downloads"
     if os.path.lexists(downloads):
         return True
     data_dir = package / "data"
     if os.path.lexists(data_dir):
-        if data_dir.is_symlink() or not data_dir.is_dir():
+        if is_unsafe_link(data_dir) or not data_dir.is_dir():
             return True
         if any(data_dir.iterdir()):
             return True
     return False
 
 
-def _write_sha256sums(dist_dir: Path, archive_path: Path, version: str) -> Path:
-    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+def _require_replaceable_dist(dist: Path) -> None:
+    def deny() -> None:
+        raise SystemExit("拒绝覆盖不安全或包含便携数据的输出目录；请先将现有程序及 data/downloads 移到其他位置。")
+
+    def fail_closed(error: OSError) -> None:
+        raise SystemExit(f"无法确认构建产物目录可安全替换：{error}") from error
+
+    if _has_existing_user_data(dist):
+        deny()
+    if not dist.exists():
+        return
+    for parent, directories, _ in os.walk(dist, onerror=fail_closed):
+        folder = Path(parent)
+        if _has_existing_user_data(folder):
+            deny()
+        for name in tuple(directories):
+            # Internal dependencies and app bundles cannot be portable data roots.
+            if name in ("data", "_internal") or name.endswith(".app"):
+                directories.remove(name)
+            elif is_unsafe_link(folder / name):
+                deny()
+
+
+def _publish_stage(stage: Path, dist: Path) -> None:
+    """Swap a fully checked sibling directory into place, restoring old output on failure."""
+    _require_replaceable_dist(dist)
+    if not dist.exists():
+        stage.rename(dist)
+        return
+
+    # Keep the backup outside the stage, including when restoring it fails.
+    backup_root = Path(tempfile.mkdtemp(prefix=".dist-backup-", dir=dist.parent))
+    backup = backup_root / dist.name
+    try:
+        dist.rename(backup)
+    except BaseException:
+        backup_root.rmdir()
+        raise
+    try:
+        stage.rename(dist)
+    except BaseException:
+        try:
+            backup.rename(dist)
+        except OSError as error:
+            raise RuntimeError(f"无法还原构建产物目录，旧产物保留在 {backup}") from error
+        backup_root.rmdir()
+        raise
+    try:
+        shutil.rmtree(backup_root)
+    except OSError as error:
+        # The checked output is already published; report the retained backup explicitly.
+        print(f"构建已完成，无法清理旧产物备份 {backup}: {error}", file=sys.stderr)
+
+
+def _write_sha256sums(dist_dir: Path, archive_path: Path) -> Path:
+    with archive_path.open("rb") as archive:
+        digest = hashlib.file_digest(archive, "sha256").hexdigest()
     sums_path = dist_dir / "SHA256SUMS.txt"
-    prefix = f"{NAME}-{version}-"
-    existing: list[str] = []
-    if sums_path.is_file():
-        for line in sums_path.read_text(encoding="utf-8").splitlines():
-            parts = line.strip().split("  ", 1)
-            if len(parts) != 2:
-                continue
-            name = parts[1]
-            if name != archive_path.name and name.startswith(prefix) and (dist_dir / name).is_file():
-                existing.append(line.strip())
-    existing.append(f"{digest}  {archive_path.name}")
-    sums_path.write_text("\n".join(sorted(existing)) + "\n", encoding="utf-8")
+    sums_path.write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8", newline="\n")
     return sums_path
 
 
-def create_launcher(package: Path, system: str) -> None:
+def create_launcher(package: Path, system: str, *, published_package: Path | None = None) -> None:
     if system == "darwin":
         contents = package / f"{NAME}.app" / "Contents"
         (contents / "MacOS").mkdir(parents=True)
@@ -113,7 +158,7 @@ def create_launcher(package: Path, system: str) -> None:
         shell = 'exec "$(dirname "$1")/wechat-channels-downloader"'
         argument = '"' + re.sub(r'(["`$\\])', r'\\\1', shell).replace("\\", "\\\\") + '"'
         launcher = package / f"{NAME}.desktop"
-        icon = str(package.resolve() / "_internal" / "downloader" / "assets" / "logo.png")
+        icon = str((published_package or package).resolve() / "_internal" / "downloader" / "assets" / "logo.png")
         icon = icon.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
         launcher.write_text("[Desktop Entry]\nType=Application\nName=微信视频号下载\nTerminal=true\n"
                             + f"Icon={icon}\nExec=sh -c {argument} sh %k\n", encoding="utf-8")
@@ -162,15 +207,10 @@ def validate_archive_members(members: list[str], binary_name: str) -> None:
         raise SystemExit("归档包含多余顶层目录，违反平铺归档约定。")
 
 
-def main() -> None:
-    version = read_project_version(ROOT)
-    if version != APP_VERSION:
-        raise SystemExit(f"版本号不一致：pyproject.toml={version}，downloader.__version__={APP_VERSION}")
-
-    package = ROOT / "dist" / NAME
-    if _has_existing_user_data(package):
-        raise SystemExit("拒绝覆盖包含便携数据的输出目录；请先将现有程序及 data/downloads 整体移到其他位置。")
-
+def _build(stage: Path, dist: Path, version: str) -> tuple[str, str]:
+    package = stage / NAME
+    work = ROOT / "build"
+    work.mkdir(exist_ok=True)
     subprocess.run([sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"], cwd=ROOT, check=True)
     with sync_playwright() as playwright:
         executable = Path(playwright.chromium.executable_path)
@@ -180,16 +220,16 @@ def main() -> None:
         "--add-data", f"{browser}{os.pathsep}browsers/{browser.name}"]
     command = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", NAME,
-        "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build" / "pyinstaller"),
-        "--specpath", str(ROOT / "build"), "--collect-all", "textual", "--collect-all", "playwright",
+        "--distpath", str(stage), "--workpath", str(work / "pyinstaller"),
+        "--specpath", str(work), "--collect-all", "textual", "--collect-all", "playwright",
         "--recursive-copy-metadata", "textual", "--recursive-copy-metadata", "playwright",
         "--recursive-copy-metadata", "httpx", "--recursive-copy-metadata", "pillow",
         "--add-data", f"{ROOT / 'downloader' / 'assets'}{os.pathsep}downloader/assets",
         *browser_arguments, str(ROOT / "main.py"),
     ]
     if sys.platform == "win32":
-        command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--distpath", str(ROOT / "dist"),
-                   "--workpath", str(ROOT / "build" / "pyinstaller"), str(ROOT / "tools" / "windows.spec")]
+        command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--distpath", str(stage),
+                   "--workpath", str(work / "pyinstaller"), str(ROOT / "scripts" / "windows.spec")]
     subprocess.run(command, cwd=ROOT, check=True)
     if sys.platform == "darwin":
         # Preserve Chromium's signed app bundle and framework symlinks without PyInstaller rewriting its binaries.
@@ -213,7 +253,7 @@ def main() -> None:
     (package / INSTALL_MARKER).write_text(f"{NAME} {version}\n", encoding="utf-8")
 
     system = platform.system().lower()
-    create_launcher(package, system)
+    create_launcher(package, system, published_package=dist / NAME)
     binary = package / (NAME + (".exe" if system == "windows" else ""))
     if system == "windows":
         from xml.etree import ElementTree
@@ -236,13 +276,13 @@ def main() -> None:
                        capture_output=True, text=True, encoding="utf-8", timeout=30)
         subprocess.run([str(binary), "--smoke-test"], cwd=working_directory, check=True, timeout=120)
         if system == "windows":
-            with tempfile.TemporaryDirectory(prefix="启动100% !' & ", dir=ROOT / "build") as directory:
+            with tempfile.TemporaryDirectory(prefix="启动100% !' & ", dir=work) as directory:
                 alias = Path(directory) / NAME
                 shutil.copytree(package, alias, copy_function=os.link)
                 subprocess.run([str(alias / binary.name), "--smoke-test"], cwd=working_directory,
                                check=True, timeout=120)
         if os.name == "posix":
-            subprocess.run([sys.executable, str(ROOT / "tools" / "check_terminal.py"), str(binary)],
+            subprocess.run([sys.executable, str(ROOT / "scripts" / "check_terminal.py"), str(binary)],
                            cwd=working_directory, check=True, timeout=90)
 
     assert not (package / "data").exists(), "Smoke check must not write data into package dir"
@@ -250,22 +290,35 @@ def main() -> None:
     assert {path.name for path in package.glob("*.md")} == {"README.md", "README.en.md"}, "Unexpected package documents"
     assert not (package / "docs").exists(), "Development documents must not be distributed"
     assert (package / "_internal" / "licenses").is_dir(), "Third-party licenses are missing"
+    assets = package / "_internal" / "downloader" / "assets"
+    assert (assets / "logo.png").is_file() and (assets / "logo-dark.png").is_file(), "TUI or desktop logo is missing"
+    assert not (assets / "logo-light.png").exists(), "Duplicate light logo is not distributed"
 
     tag = platform_tag()
     ext = "zip" if system == "windows" else "tar.gz"
-    archive_path = ROOT / "dist" / f"{NAME}-{version}-{tag}.{ext}"
+    archive_path = stage / f"{NAME}-{version}-{tag}.{ext}"
     members = write_flat_archive(package, archive_path, system)
-    try:
-        validate_archive_members(members, binary.name)
-    except BaseException:
-        archive_path.unlink(missing_ok=True)
-        raise
+    validate_archive_members(members, binary.name)
 
     # Create empty portable marker in unpacked dist/ for convenient local testing.
     (package / "data").mkdir(exist_ok=True)
-    sums_path = _write_sha256sums(ROOT / "dist", archive_path, version)
-    print(archive_path)
-    print(sums_path)
+    sums_path = _write_sha256sums(stage, archive_path)
+    return archive_path.name, sums_path.name
+
+
+def main() -> None:
+    version = read_project_version(ROOT)
+    if version != APP_VERSION:
+        raise SystemExit(f"版本号不一致：pyproject.toml={version}，downloader.__version__={APP_VERSION}")
+
+    dist = ROOT / "dist"
+    _require_replaceable_dist(dist)
+    with tempfile.TemporaryDirectory(prefix=".dist-stage-", dir=dist.parent) as directory:
+        stage = Path(directory)
+        archive, sums = _build(stage, dist, version)
+        _publish_stage(stage, dist)
+    print(dist / archive)
+    print(dist / sums)
 
 
 if __name__ == "__main__":
