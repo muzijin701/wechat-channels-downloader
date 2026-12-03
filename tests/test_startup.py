@@ -57,6 +57,21 @@ class WindowsStartupTests(unittest.TestCase):
             allocated.assert_called_once()
             self.assertEqual([call.args[0] for call in opened.call_args_list], ["CONIN$", "CONOUT$", "CONOUT$"])
 
+    def test_direct_cli_flags_preserve_redirected_streams(self):
+        for flag in ("--version", "--help", "-h"):
+            with self.subTest(flag=flag):
+                with (patch.object(sys, "argv", ["program.exe", flag]),
+                      patch.object(sys, "stdout", io.StringIO()) as stdout,
+                      patch.object(sys, "stderr", io.StringIO()) as stderr,
+                      patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=2),
+                      patch("ctypes.windll.kernel32.AttachConsole") as attached,
+                      patch("builtins.open") as opened):
+                    self.assertTrue(launch())
+                    self.assertIs(sys.stdout, stdout)
+                    self.assertIs(sys.stderr, stderr)
+                    attached.assert_not_called()
+                    opened.assert_not_called()
+
     def test_existing_console_and_attached_parent_stay_in_place(self):
         for count, attached in ((2, 0), (0, 1)):
             with self.subTest(count=count, attached=attached):

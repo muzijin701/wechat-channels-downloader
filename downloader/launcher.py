@@ -60,7 +60,7 @@ def launch() -> bool:
             processes = (ctypes.c_ulong * 2)()
             count = kernel.GetConsoleProcessList(processes, len(processes))
             attached = bool(count) or bool(kernel.AttachConsole(-1))
-            if attached:
+            if attached and (sys.stdout is None or sys.stderr is None):
                 restore_streams()
             elif sys.stdout is None or sys.stderr is None:
                 if not kernel.AllocConsole():
