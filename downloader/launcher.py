@@ -59,7 +59,12 @@ def launch() -> bool:
             kernel = ctypes.windll.kernel32
             processes = (ctypes.c_ulong * 2)()
             count = kernel.GetConsoleProcessList(processes, len(processes))
-            if not count and kernel.AttachConsole(-1):
+            attached = bool(count) or bool(kernel.AttachConsole(-1))
+            if attached:
+                restore_streams()
+            elif sys.stdout is None or sys.stderr is None:
+                if not kernel.AllocConsole():
+                    raise OSError("Unable to allocate console for command-line output")
                 restore_streams()
             return True
         if arguments not in ([], ["--terminal-smoke-test"]):

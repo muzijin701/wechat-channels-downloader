@@ -36,9 +36,26 @@ class WindowsStartupTests(unittest.TestCase):
                 with (patch.object(sys, "argv", ["program.exe", flag]),
                       patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=0),
                       patch("ctypes.windll.kernel32.AttachConsole", return_value=0),
+                patch("ctypes.windll.kernel32.AllocConsole") as allocated,
                       patch("subprocess.run") as started):
                     self.assertTrue(launch())
+                    allocated.assert_not_called()
                     started.assert_not_called()
+
+    def test_direct_cli_flags_allocate_console_when_streams_are_missing(self):
+        with contextlib.ExitStack() as stack:
+            for name in ("stdin", "stdout", "stderr", "__stdin__", "__stdout__", "__stderr__"):
+                stack.enter_context(patch.object(sys, name, None))
+            stack.enter_context(patch.object(sys, "argv", ["program.exe", "--help"]))
+            stack.enter_context(patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=0))
+            stack.enter_context(patch("ctypes.windll.kernel32.AttachConsole", return_value=0))
+            allocated = stack.enter_context(patch("ctypes.windll.kernel32.AllocConsole", return_value=1))
+            streams = [io.StringIO() for _ in range(3)]
+            opened = stack.enter_context(patch("builtins.open", side_effect=streams))
+
+            self.assertTrue(launch())
+            allocated.assert_called_once()
+            self.assertEqual([call.args[0] for call in opened.call_args_list], ["CONIN$", "CONOUT$", "CONOUT$"])
 
     def test_existing_console_and_attached_parent_stay_in_place(self):
         for count, attached in ((2, 0), (0, 1)):
