@@ -66,6 +66,10 @@ def launch() -> bool:
                 if not kernel.AllocConsole():
                     raise OSError("Unable to allocate console for command-line output")
                 restore_streams()
+            for name in ("stdout", "stderr"):
+                stream = getattr(sys, name)
+                if stream is not None and hasattr(stream, "reconfigure"):
+                    stream.reconfigure(encoding="utf-8")
             return True
         if arguments not in ([], ["--terminal-smoke-test"]):
             raise ValueError("Unsupported launcher arguments")

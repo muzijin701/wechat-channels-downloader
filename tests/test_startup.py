@@ -60,17 +60,44 @@ class WindowsStartupTests(unittest.TestCase):
     def test_direct_cli_flags_preserve_redirected_streams(self):
         for flag in ("--version", "--help", "-h"):
             with self.subTest(flag=flag):
-                with (patch.object(sys, "argv", ["program.exe", flag]),
-                      patch.object(sys, "stdout", io.StringIO()) as stdout,
-                      patch.object(sys, "stderr", io.StringIO()) as stderr,
-                      patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=2),
-                      patch("ctypes.windll.kernel32.AttachConsole") as attached,
-                      patch("builtins.open") as opened):
-                    self.assertTrue(launch())
-                    self.assertIs(sys.stdout, stdout)
-                    self.assertIs(sys.stderr, stderr)
-                    attached.assert_not_called()
-                    opened.assert_not_called()
+                stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+                stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+                try:
+                    with (patch.object(sys, "argv", ["program.exe", flag]),
+                          patch.object(sys, "stdout", stdout),
+                          patch.object(sys, "stderr", stderr),
+                          patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=2),
+                          patch("ctypes.windll.kernel32.AttachConsole") as attached,
+                          patch("builtins.open") as opened):
+                        self.assertTrue(launch())
+                        self.assertIs(sys.stdout, stdout)
+                        self.assertIs(sys.stderr, stderr)
+                        self.assertEqual(stdout.encoding, "utf-8")
+                        self.assertEqual(stderr.encoding, "utf-8")
+                        attached.assert_not_called()
+                        opened.assert_not_called()
+                finally:
+                    stdout.close()
+                    stderr.close()
+
+    def test_help_output_is_utf8_when_stdout_uses_legacy_encoding(self):
+        stdout_buffer = io.BytesIO()
+        stdout = io.TextIOWrapper(stdout_buffer, encoding="cp1252")
+        stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        try:
+            with (patch.object(sys, "argv", ["program.exe", "--help"]),
+                  patch.object(sys, "stdout", stdout),
+                  patch.object(sys, "stderr", stderr),
+                  patch.object(sys, "frozen", True, create=True),
+                  patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=2),
+                  patch("ctypes.windll.kernel32.AttachConsole")):
+                main.main()
+            stdout.flush()
+            output = stdout_buffer.getvalue().decode("utf-8").replace("\r\n", "\n")
+            self.assertEqual(output, main.USAGE)
+        finally:
+            stdout.close()
+            stderr.close()
 
     def test_existing_console_and_attached_parent_stay_in_place(self):
         for count, attached in ((2, 0), (0, 1)):
