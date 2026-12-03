@@ -102,7 +102,7 @@ If the result is **部分完成** (Partially complete), expand the failure detai
 
 ## Common questions
 
-**Where are my v0.2.0 session and downloads after upgrading?** The new layout separates program files from user data without automatic migration. Installed-mode users can manually move `data/session.json` and `downloads/` from their old install folder into `~/.wechat-channels-downloader/`; portable users can move `downloads/` into `data/downloads/` (or set `download.dir` in `config.json`). Existing Scoop data remains in `$env:SCOOP\persist\wechat-channels-downloader\data` and `$env:SCOOP\persist\wechat-channels-downloader\downloads`; copy it manually if needed. It is not automatically deleted or migrated.
+**Where are my v0.2.0 session and downloads after upgrading?** The new layout separates program files from user data without automatic migration. Installed-mode users can manually move `data/session.json` and `downloads/` from their old install folder into `~/.wechat-channels-downloader/`; portable users can move `downloads/` into `data/downloads/` (or set `download.dir` in `config.json`). Existing Scoop data remains in `$env:SCOOP\persist\wechat-channels-downloader\data` and `$env:SCOOP\persist\wechat-channels-downloader\downloads`; existing Homebrew data remains in `$(brew --prefix)/var/wechat-channels-downloader/data` and `$(brew --prefix)/var/wechat-channels-downloader/downloads`. Copy it manually if needed; it is not automatically deleted or migrated.
 
 **Can I download an entire account?** The app downloads one share link at a time. The results show which content was available to download.
 

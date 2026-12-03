@@ -102,7 +102,7 @@ Mac 需要 macOS 14 或更新版本；可在“关于本机”查看芯片类型
 
 ## 常见问题
 
-**从 v0.2.0 升级后旧登录态或下载在哪里？** 新版采用程序与数据分离布局，不自动迁移旧路径。安装模式用户可将旧安装目录中的 `data/session.json` 和 `downloads/` 手动移至 `~/.wechat-channels-downloader/`；便携模式用户可将旧 `downloads/` 移入 `data/downloads/`（或通过 `config.json` 的 `download.dir` 指向原目录）。旧版 Scoop 数据仍保留在 `$env:SCOOP\persist\wechat-channels-downloader\data` 和 `$env:SCOOP\persist\wechat-channels-downloader\downloads`；需要沿用时请手动复制，不会自动删除或迁移。
+**从 v0.2.0 升级后旧登录态或下载在哪里？** 新版采用程序与数据分离布局，不自动迁移旧路径。安装模式用户可将旧安装目录中的 `data/session.json` 和 `downloads/` 手动移至 `~/.wechat-channels-downloader/`；便携模式用户可将旧 `downloads/` 移入 `data/downloads/`（或通过 `config.json` 的 `download.dir` 指向原目录）。旧版 Scoop 数据仍保留在 `$env:SCOOP\persist\wechat-channels-downloader\data` 和 `$env:SCOOP\persist\wechat-channels-downloader\downloads`；旧版 Homebrew 数据仍保留在 `$(brew --prefix)/var/wechat-channels-downloader/data` 和 `$(brew --prefix)/var/wechat-channels-downloader/downloads`。需要沿用时请手动复制，不会自动删除或迁移。
 
 **能一次下载整个账号吗？** 目前一次下载一条分享链接，具体可下载的内容以结果为准。
 
