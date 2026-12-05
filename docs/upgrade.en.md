@@ -21,5 +21,5 @@ For an installed app, upgrade through the same channel. No data needs to move. F
 
 1. Quit the app and back up the old `data/` and `downloads/` before upgrading. If you've used the new version already, back up the new data folder too. Keep these backups private.
 2. If you still need the old sign-in, **copy** `data/session.json` to `session.json` in the new data folder. Do not replace an existing session; if the old session has expired, scan again. Reapply personal settings in the new app rather than copying the whole folder over it.
-3. Copy old downloads to `downloads/` in the new data folder, skipping or renaming folders with matching names. Or keep your old download directory and [point the app at it](development.md#数据与隐私) (Chinese).
+3. Copy old downloads to `downloads/` in the new data folder, skipping or renaming folders with matching names. Or keep your old download directory and [point the app at it](user-guide.en.md#change-the-download-folder).
 4. Confirm the new app starts and the old files still open before deciding whether to clear backups.

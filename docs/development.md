@@ -91,41 +91,7 @@ uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf
 
 ## 运行问题排查
 
-| 现象 | 排查方式 |
-| --- | --- |
-| Windows 报 DLL 加载失败 | 先确认已完整解压，路径不含分号 `;`，且 `_internal/` 未缺失 |
-| macOS / Ubuntu 双击没有打开 | macOS 可能提示应用来源或终端控制权限，请先核实下载来源；Ubuntu 可在文件管理器中允许桌面快捷方式启动，或在终端直接运行 |
-| 启动提示便携目录不可写或配置错误 | 检查程序旁 `data/` 权限（非符号链接/只读目录）或修复/删除损坏的 `config.json`；程序不会静默回退或覆盖损坏配置 |
-| SSH 下浅色或渐变失真 | 检查真彩色声明，见下方 [SSH 颜色失真](#ssh-颜色失真) |
-| 终端不显示 Logo 图片 | 不支持图片的终端自动显示文字版，不影响下载；修改字体或屏幕缩放后重启程序 |
-| 二维码不完整 | 放大终端窗口，按状态区提示操作 |
-| 网络失败但此前已登录 | 优先重试，不删除旧登录态；明确过期时程序会重新扫码 |
-| 想重新扫码或恢复默认配置 | 关闭程序后，删除数据目录中对应的 `session.json` 或 `config.json` |
-| Linux/macOS 强制结束后输入不显示 | 在同一终端输入 `stty sane` 并回车；必要时用 `reset`，回车无效时尝试 Ctrl+J |
-| 文件保存失败 | 检查**下载目录**是否可写、磁盘空间是否足够；程序不会静默改存其他位置 |
-| HTML 不能播放某种视频 | 使用页面文件链接或本地播放器；不将文件存在等同于浏览器可解码 |
-
-只保留最近一次结果；失败详情可展开。重复下载新建目录，部分失败或正常中断保留成功文件，强制杀进程或断电不保证最后记录完整。
-
-### SSH 颜色失真
-
-终端支持图片与支持真彩色是两项独立能力：Logo 显示正常，不代表界面颜色没有降级。本项目使用 Textual/Rich 自动检测颜色；在 Linux SSH 会话中，仅有 `TERM=xterm-256color` 且没有 `COLORTERM` 时，Rich 会将真彩色（如浅色 `#F7F6FC`、深色 `#14121E` 及半高紫色渐变线）量化为 256 色，导致浅色偏灰或渐变出现色块。
-
-在运行程序的同一个 SSH 会话中检查：
-
-```sh
-printf 'TERM=%s\nCOLORTERM=%s\n' "$TERM" "$COLORTERM"
-```
-
-确认本地终端及中间链路支持真彩色后（例如 Windows Terminal 直接 SSH），先退出程序，再以真彩色变量启动：
-
-```sh
-COLORTERM=truecolor ./wechat-channels-downloader
-```
-
-源码入口同样可用 `COLORTERM=truecolor uv run --locked python main.py`。变量前缀只作用于本次启动，不修改服务器配置；不需要更换外观或重新下载。真正只支持 256 色的终端应保留自动降级，强制声明不会增加终端能力；经过 tmux/screen 时还需确认复用器配置及完整链路支持真彩色。
-
-真彩色只影响颜色精度。“跟随系统”仍读取服务器的外观偏好，不读取 SSH 客户端的 Windows 主题。依据见 [Rich 颜色系统文档](https://rich.readthedocs.io/en/latest/console.html#color-systems)。
+面向普通用户的常见排查与 SSH 颜色说明已迁移至[使用指南：配置与运行排查](user-guide.md#运行问题排查)。
 
 ## 数据与隐私
 
@@ -142,7 +108,7 @@ COLORTERM=truecolor ./wechat-channels-downloader
 
 ## CI 与发布
 
-- [Verify and package](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
-- [Release](https://github.com/MuZiJin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明并公开 [Release](https://github.com/MuZiJin701/wechat-channels-downloader/releases)。版本说明链接至该版本的迁移指南。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
+- [Verify and package](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
+- [Release](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明并公开 [Release](https://github.com/muzijin701/wechat-channels-downloader/releases)。版本说明链接至该版本的迁移指南。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
 
 更新用户流程时同步两份 README；开发细节维护在本文件，领域术语维护在 `GLOSSARY.md`，关键架构取舍记录在 `docs/adr/`。稳定代理规则见 [AGENTS.md](../AGENTS.md)。

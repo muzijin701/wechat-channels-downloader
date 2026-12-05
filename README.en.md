@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [Download the latest version](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)
 
-Download WeChat Channels videos and image posts for offline viewing, alongside the original text, author, and publication time. The app interface is in Chinese.
+Download WeChat Channels videos and image posts along with their text, author, and publish time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
@@ -11,7 +11,7 @@ Download WeChat Channels videos and image posts for offline viewing, alongside t
 
 ## Supported platforms
 
-Windows 11 x64, macOS 14+ (Apple Silicon and Intel), and Ubuntu 24.04 x64. The macOS app is unsigned and not notarized; verify the download source first.
+Windows 11 x64, macOS 14+ (Apple Silicon and Intel, unsigned), and Ubuntu 24.04 x64.
 
 ## Install
 
@@ -68,12 +68,12 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-download
 - **Installed mode**: Settings, sign-in, logs, and default downloads are stored in `~/.wechat-channels-downloader/`.
 - **Portable mode**: The same data is stored in the writable `data/` folder beside the program. Do not share your data folder publicly.
 
-Installed upgrades leave user data intact. For portable upgrades, back up `data/` before extracting the new version. See the [upgrade guide](docs/upgrade.en.md) to restore your backup or find older data.
+Installed upgrades leave user data intact. For portable upgrades, back up `data/` before extracting the new version. See the [upgrade guide](docs/upgrade.en.md) to restore your backup or find older data, and [uninstall and cleanup](docs/user-guide.en.md#uninstall-and-cleanup) for removal steps.
 
 ## FAQ
 
 - **Sign-in or download fails?** Check your connection and click **重试** (Retry). On a partial result, successful files are kept.
 - **Can I download an entire account?** No. The app processes one share link at a time.
-- **Can't start the app or want to change where downloads go?** See [configuration and troubleshooting](docs/development.md#运行问题排查) (Chinese). If you [report a problem](https://github.com/muzijin701/wechat-channels-downloader/issues), leave out session files, original links, and private data.
+- **Can't start the app or want to change where downloads go?** See [configuration and troubleshooting](docs/user-guide.en.md). If you [report a problem](https://github.com/muzijin701/wechat-channels-downloader/issues), leave out session files, original links, and private data.
 
-[Development and packaging](docs/development.md) (Chinese) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[User guide and troubleshooting](docs/user-guide.en.md) · [Upgrades and migration](docs/upgrade.en.md) · [Development and packaging](docs/development.md) (Chinese) · [Third-party notices](THIRD_PARTY_NOTICES.md)

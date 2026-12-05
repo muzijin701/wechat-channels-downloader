@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [下载最新版](https://github.com/muzijin701/wechat-channels-downloader/releases/latest)
 
-下载微信视频号的视频和图文，保留正文、作者及发布时间，可离线浏览。
+下载微信视频号的视频与图文，同时保存正文、作者和发布时间。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
@@ -11,7 +11,7 @@
 
 ## 支持的平台
 
-Windows 11 x64、macOS 14+（Apple 芯片与 Intel）、Ubuntu 24.04 x64。macOS 版尚未签名或公证，请先确认下载来源。
+Windows 11 x64、macOS 14+（Apple 芯片与 Intel，未签名）、Ubuntu 24.04 x64。
 
 ## 安装
 
@@ -68,12 +68,12 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-download
 - **安装模式**：配置、登录态、日志和默认下载保存在 `~/.wechat-channels-downloader/`。
 - **便携模式**：相同数据保存在程序旁的 `data/` 中；该目录必须可写。不要公开分享数据目录。
 
-安装版升级不覆盖用户数据。便携版升级先备份 `data/`，再解压新版。恢复备份或查找旧数据，见[升级与迁移指南](docs/upgrade.md)。
+安装版升级不覆盖用户数据。便携版升级先备份 `data/`，再解压新版。恢复备份或查找旧数据，见[升级与迁移指南](docs/upgrade.md)。卸载方式见[配置与排查](docs/user-guide.md#卸载与清理)。
 
 ## 常见问题
 
 - **扫码或下载失败？** 检查网络后点「重试」。结果显示「部分完成」时，成功的文件已保留。
 - **能下载整个账号吗？** 不能，目前一次处理一条分享链接。
-- **打不开程序或想改下载位置？** 见[配置与排查](docs/development.md#运行问题排查)。仍有问题可[反馈](https://github.com/muzijin701/wechat-channels-downloader/issues)，请勿附登录态、原始链接或私人数据。
+- **打不开程序或想改下载位置？** 见[配置与排查](docs/user-guide.md)。仍有问题可[反馈](https://github.com/muzijin701/wechat-channels-downloader/issues)，请勿附登录态、原始链接或私人数据。
 
-[开发与打包](docs/development.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[配置与排查](docs/user-guide.md) · [升级与迁移](docs/upgrade.md) · [开发与打包](docs/development.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
