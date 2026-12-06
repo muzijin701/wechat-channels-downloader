@@ -5,8 +5,8 @@
 下载微信视频号的视频与图文，同时保存正文、作者和发布时间。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
-  <img src="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="微信视频号下载界面" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img src="docs/images/screenshot-light.png" alt="微信视频号下载界面" width="960">
 </picture>
 
 ## 支持的平台
@@ -76,4 +76,4 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-download
 - **能下载整个账号吗？** 不能，目前一次处理一条分享链接。
 - **打不开程序或想改下载位置？** 见[配置与排查](docs/user-guide.md)。仍有问题可[反馈](https://github.com/muzijin701/wechat-channels-downloader/issues)，请勿附登录态、原始链接或私人数据。
 
-[配置与排查](docs/user-guide.md) · [升级与迁移](docs/upgrade.md) · [开发与打包](docs/development.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[配置与排查](docs/user-guide.md) · [升级与迁移](docs/upgrade.md) · [开发与打包](docs/development.md) · [第三方声明](THIRD-PARTY-NOTICES.md) · [更新日志](CHANGELOG.md) · [许可证](LICENSE)

@@ -239,8 +239,8 @@ def _build(stage: Path, dist: Path, version: str) -> tuple[str, str]:
             target = match[1]
             if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|#", target) or target in ("README.md", "README.en.md"):
                 return match[0]
-            if target == "THIRD_PARTY_NOTICES.md":
-                return "](_internal/THIRD_PARTY_NOTICES.md)"
+            if target in ("THIRD-PARTY-NOTICES.md", "THIRD-PARTY-NOTICES.en.md"):
+                return f"](_internal/{target})"
             source = ROOT / target.split("#", 1)[0]
             assert source.exists(), "README link points to a missing source document"
             kind = "tree" if source.is_dir() else "blob"
@@ -248,7 +248,8 @@ def _build(stage: Path, dist: Path, version: str) -> tuple[str, str]:
 
         readme = re.sub(r"\]\(([^)]+)\)", package_link, (ROOT / document).read_text(encoding="utf-8"))
         (package / document).write_text(readme, encoding="utf-8")
-    shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", package / "_internal" / "THIRD_PARTY_NOTICES.md")
+    shutil.copy2(ROOT / "THIRD-PARTY-NOTICES.md", package / "_internal" / "THIRD-PARTY-NOTICES.md")
+    shutil.copy2(ROOT / "THIRD-PARTY-NOTICES.en.md", package / "_internal" / "THIRD-PARTY-NOTICES.en.md")
     shutil.copytree(ROOT / "licenses", package / "_internal" / "licenses", dirs_exist_ok=True)
     (package / INSTALL_MARKER).write_text(f"{NAME} {version}\n", encoding="utf-8")
 

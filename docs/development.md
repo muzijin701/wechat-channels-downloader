@@ -1,6 +1,6 @@
 # 开发与排查指南
 
-[普通用户使用指南](../README.md) · [English user guide](../README.en.md) · [词汇表](../GLOSSARY.md)
+[English](development.en.md) · [普通用户使用指南](../README.md) · [词汇表](../GLOSSARY.md)
 
 本文面向源码使用者和维护者。关键取舍见 [架构决策](adr/)。
 
@@ -69,13 +69,13 @@ TUI 探测到 Sixel 或 kitty 图片能力及像素格尺寸后绘制对应明�
 
 ### 宣传海报
 
-[宣传海报](images/宣传海报.png)为 1800×2400 的 3:4 静态 PNG，面向社交媒体。使用现有 Pillow、本地图标和两张使用截图绘制，不联网、不读取登录态：
+[宣传海报](images/poster.png)为 1800×2400 的 3:4 静态 PNG，面向社交媒体。使用现有 Pillow、本地图标和两张使用截图绘制，不联网、不读取登录态：
 
 ```sh
 uv run --locked python scripts/draw_poster.py
 ```
 
-脚本从自身位置查找素材，覆盖 `docs/images/宣传海报.png`，不改原始截图。默认使用 Windows 的微软雅黑常规和粗体；其他环境可显式传入已有中文字体（TTF、TTC 或 OTF）：
+脚本从自身位置查找素材，覆盖 `docs/images/poster.png`，不改原始截图。默认使用 Windows 的微软雅黑常规和粗体；其他环境可显式传入已有中文字体（TTF、TTC 或 OTF）：
 
 ```sh
 uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf
@@ -108,7 +108,7 @@ uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf
 
 ## CI 与发布
 
-- [Verify and package](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/verify.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
-- [Release](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明并公开 [Release](https://github.com/muzijin701/wechat-channels-downloader/releases)。版本说明链接至该版本的迁移指南。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
+- [CI](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/ci.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
+- [Release](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明、从根目录双语 `CHANGELOG` 自动提取发布说明并公开 [Release](https://github.com/muzijin701/wechat-channels-downloader/releases)。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
 
 更新用户流程时同步两份 README；开发细节维护在本文件，领域术语维护在 `GLOSSARY.md`，关键架构取舍记录在 `docs/adr/`。稳定代理规则见 [AGENTS.md](../AGENTS.md)。

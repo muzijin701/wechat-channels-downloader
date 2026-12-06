@@ -5,8 +5,8 @@
 Download WeChat Channels videos and image posts along with their text, author, and publish time.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/深色模式使用截图.png">
-  <img src="https://raw.githubusercontent.com/muzijin701/wechat-channels-downloader/main/docs/images/浅色模式使用截图.png" alt="WeChat Channels Downloader interface" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img src="docs/images/screenshot-light.png" alt="WeChat Channels Downloader interface" width="960">
 </picture>
 
 ## Supported platforms
@@ -76,4 +76,4 @@ Installed upgrades leave user data intact. For portable upgrades, back up `data/
 - **Can I download an entire account?** No. The app processes one share link at a time.
 - **Can't start the app or want to change where downloads go?** See [configuration and troubleshooting](docs/user-guide.en.md). If you [report a problem](https://github.com/muzijin701/wechat-channels-downloader/issues), leave out session files, original links, and private data.
 
-[User guide and troubleshooting](docs/user-guide.en.md) · [Upgrades and migration](docs/upgrade.en.md) · [Development and packaging](docs/development.md) (Chinese) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[User guide and troubleshooting](docs/user-guide.en.md) · [Upgrades and migration](docs/upgrade.en.md) · [Development and packaging](docs/development.en.md) · [Third-party notices](THIRD-PARTY-NOTICES.en.md) · [Changelog](CHANGELOG.en.md) · [License](LICENSE)

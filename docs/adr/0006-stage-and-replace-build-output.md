@@ -1,5 +1,7 @@
 # 暂存并整体替换构建产物
 
+[English](0006-stage-and-replace-build-output.en.md)
+
 Status: accepted
 
 将程序、发布包和校验文件构建到 `dist/` 的同级暂存目录。构建与离线验证完成后再整体替换 `dist/`。旧目录先更名保留；替换失败时尝试还原，还原失败时报告旧目录的备份位置。

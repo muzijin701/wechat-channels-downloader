@@ -1,5 +1,7 @@
 # Windows 单 Console EXE 与控制台分配策略
 
+[English](0002-windows-single-console-exe.en.md)
+
 Status: accepted
 
 Windows 仅分发单一 Console 子系统可执行文件 `wechat-channels-downloader.exe`，嵌入 `consoleAllocationPolicy=detached` 清单并优先移交独立 Windows Terminal（`pwsh.exe` → `powershell.exe` → `ComSpec`），缺失或移交失败时回退 `AllocConsole` 并恢复 Python 与 Textual 所需的标准流。这样既让已有命令行中的运行原地阻塞等待退出，又兼顾图形界面双击体验，并将 Windows 11 24H2+ 的免闪窗能力作为兼容增强而非最低系统门槛。

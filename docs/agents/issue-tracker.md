@@ -1,18 +1,13 @@
-# Issue tracker：GitHub
+# Issue 跟踪规则
 
-任务与规格保存在 [MuZiJin701/wechat-channels-downloader 的 GitHub Issues](https://github.com/MuZiJin701/wechat-channels-downloader/issues)。
-使用 gh CLI；仓库外运行时显式传入 `--repo MuZiJin701/wechat-channels-downloader`。
+[English](issue-tracker.en.md)
 
-- 读取：`gh issue view <编号> --json number,title,body,labels,comments`
-- 列表：`gh issue list --state open`
-- 创建：`gh issue create --title "..." --body-file <文件>`
-- 评论：`gh issue comment <编号> --body-file <文件>`
-- 标签：`gh issue edit <编号> --add-label "..."` 或 `--remove-label "..."`
-- 关闭：`gh issue close <编号>`
+本仓库使用 GitHub Issues（`muzijin701/wechat-channels-downloader`）跟踪任务与需求，统一通过 `gh` CLI 操作。
 
-多行正文通过 UTF-8 文件传入。发布任务指创建 Issue；读取任务指读取对应 Issue。
-创建、评论及其他写入须有当前任务授权。
+## 常用约定
 
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.**
+- **核对目标仓库**：首次创建 Issue 前用 `gh repo view --json nameWithOwner` 确认指向 `muzijin701/wechat-channels-downloader`。
+- **创建 / 查看 / 列表**：`gh issue create`、`gh issue view <编号> --json number,title,body,labels,comments`、`gh issue list --state open`。
+- **父子与阻塞关系**：优先使用 GitHub 原生 sub-issue（`--parent` / `--add-sub-issue`）与依赖阻塞（`--blocked-by` / `--add-blocked-by`）；不可用时在正文顶部写 `Part of #<父编号>` 或 `Blocked by: #<编号>`。
+- **评论、标签与关闭**：先 `gh issue comment` 说明原因，再 `gh issue close`；标签调整用 `gh issue edit --add-label` / `--remove-label`，见 [标签规则](triage-labels.md)。
+- **PR 分诊**：本仓库不将外部 PR 作为默认需求分诊入口（PRs as a request surface: no）。

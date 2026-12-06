@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: false
+
 jobs:
   guard:
     runs-on: ubuntu-24.04
@@ -66,6 +70,7 @@ jobs:
               raise SystemExit("downloader/__init__.py __version__ does not match pyproject.toml")
           print(f"Guard passed for {tag}")
           PY
+          python3 -B scripts/extract_release_notes.py "$TAG" >/dev/null
 
       - name: Forbid overwriting a published GitHub Release
         env:
@@ -204,8 +209,8 @@ jobs:
             fi
             gh release delete "$TAG" --yes
           fi
+          python3 -B scripts/extract_release_notes.py "$TAG" --output release-notes.md
           gh release create "$TAG" release-files/* \
             --title "wechat-channels-downloader $TAG" \
-            --generate-notes \
-            --notes "升级与旧数据迁移 / Upgrades and data migration: [简体中文](https://github.com/$GH_REPO/blob/$TAG/docs/upgrade.md) · [English](https://github.com/$GH_REPO/blob/$TAG/docs/upgrade.en.md)" \
+            --notes-file release-notes.md \
             --verify-tag

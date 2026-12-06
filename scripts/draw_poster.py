@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, PngImagePl
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = (1800, 2400)
 URL = "https://github.com/MuZiJin701/wechat-channels-downloader"
-OUTPUT = ROOT / "docs/images/宣传海报.png"
+OUTPUT = ROOT / "docs/images/poster.png"
 # Fixed URL, version 4-M, four-module quiet zone; encoded once with npm's qrcode-terminal.
 QR_PNG = (
     "iVBORw0KGgoAAAANSUhEUgAAACkAAAApAQAAAACAGz1bAAABBUlEQVR4nGP8z8DAwNDIBCIZGNCoj8IOuhwM"
@@ -137,9 +137,9 @@ def main() -> None:
     centered(891, "扫码登录、粘贴下载，一处完成。", 28, "#c8ace8")
     centered(951, "下载视频与图文，保留正文、作者和发布时间。", 27, "#a99dbb")
 
-    panel(image, "深色模式使用截图.png", (0, 0, 2487, 1449),
+    panel(image, "screenshot-dark.png", (0, 0, 2487, 1449),
           110, 1045, 1470, "深色外观", font(23))
-    panel(image, "浅色模式使用截图.png", (0, 0, 2493, 1447),
+    panel(image, "screenshot-light.png", (0, 0, 2493, 1447),
           792, 1536, 898, "浅色外观", font(23))
 
     draw = ImageDraw.Draw(image)

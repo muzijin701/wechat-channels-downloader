@@ -1,5 +1,7 @@
 # 两级数据目录、单一 `config.json` 与纯文件轮转日志
 
+[English](0004-two-tier-data-dir-config-and-logging.en.md)
+
 Status: accepted
 
 将本地存储从单一程序旁布局重构为**程序目录**与**数据目录**分离模型，并统一跨项目两级选址规则：先通过 `lstat` 检查**程序目录**旁的 `data/`（非冻结源码运行仅在仓库根目录存在 `pyproject.toml` 且不在 `site-packages` 时检查），只要 `data/` 存在即锁定**便携模式**——仅在为可写普通目录且非符号链接/Windows junction 时启用，不可写或类型非法时直接报错退出，绝不静默回退；仅当 `data/` 不存在时进入**安装模式**，使用用户主目录下的 `~/.wechat-channels-downloader`（同样拒绝符号链接/junction 且不回退 OS 标准目录）。同步将**外观模式**（原 `appearance.json`）、**下载目录**自定义项（`download.dir`，为空默认 `<数据目录>/downloads`，相对路径以 `<数据目录>` 为基准）与日志级别收拢进零新增依赖的标准库版本化 `<数据目录>/config.json`（`version: 1`，严格拒绝重复键/未知键，损坏时报错不覆盖，TUI 切换外观时原子写回），**元宝登录态**继续独立存放在 `<数据目录>/session.json`；新增零新增依赖的标准库纯文件单备份轮转日志 `<数据目录>/logs/app.log`（超过 1 MiB 原子覆盖 `app.log.prev`，`0600` 权限，仅挂载 `downloader` 专属 logger 且 `propagate=False`，严禁写 `stdout`/`stderr` 与接入第三方 logger，仅记录白名单事件字段以守住隐私红线）。
