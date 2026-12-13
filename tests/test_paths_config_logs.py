@@ -186,7 +186,7 @@ class PathsTests(unittest.TestCase):
 
     def test_windows_outside_home_warning(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             home = root / "home"
             home.mkdir()
             inside = DataLocation(root=home / HOME_DATA_DIR_NAME, program_dir=root)

@@ -48,6 +48,8 @@ def show_startup_error(message: str) -> None:
 
 
 def _prepare_direct_console() -> None:
+    if sys.platform != "win32":
+        return
     kernel = ctypes.windll.kernel32
     processes = (ctypes.c_ulong * 2)()
     count = kernel.GetConsoleProcessList(processes, len(processes))
