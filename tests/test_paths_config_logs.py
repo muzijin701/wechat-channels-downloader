@@ -656,10 +656,14 @@ class CliTests(unittest.TestCase):
             def fake_run(**kwargs: object) -> None:
                 captured.update(kwargs)
 
+            original_warning = data_dir_outside_home_warning
             with (
                 patch.object(sys, "argv", ["wechat-channels-downloader", "--data-dir", str(outside)]),
                 patch("pathlib.Path.home", return_value=home),
-                patch("downloader.paths.sys.platform", "win32"),
+                patch(
+                    "downloader.paths.data_dir_outside_home_warning",
+                    side_effect=lambda loc, **kw: original_warning(loc, home=home, platform_name="win32"),
+                ),
                 patch("downloader.app.main", side_effect=fake_run),
                 contextlib.redirect_stderr(err_buf),
             ):
