@@ -14,4 +14,4 @@ Build the executable, **Release Archive**, and checksum files into a sibling **B
 
 ## Data Protection
 
-Check once before building and again before replacement. If the existing **Build Output Directory** contains user data or unsafe directory links, leave it untouched instead of moving anything automatically. Back it up outside the output directory manually as described in the [development guide](../development.en.md#packaging).
+Since [ADR 0007](0007-single-user-data-directory-and-config-v2.en.md) removed portable `data/` mode, rebuilds no longer perform portable-data preservation checks and replace `dist/` as a whole. If you previously ran a legacy portable build or pointed `--data-dir` inside `dist/`, back up those files outside `dist/` first as described in the [development guide](../development.en.md#packaging).

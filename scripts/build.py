@@ -1,4 +1,4 @@
-"""Build one platform's flat portable package, verify it offline, and write SHA256SUMS.txt."""
+"""Build one platform's flat release archive, verify it offline, and write SHA256SUMS.txt."""
 
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from downloader import __version__ as APP_VERSION
-from downloader.paths import is_unsafe_link
 
 NAME = "wechat-channels-downloader"
 INSTALL_MARKER = ".wechat-channels-downloader-install"
@@ -46,48 +45,9 @@ def platform_tag(system_name: str | None = None, machine_name: str | None = None
     return f"{sys_name}-{arch}"
 
 
-def _has_existing_user_data(package: Path) -> bool:
-    if os.path.lexists(package) and (is_unsafe_link(package) or not package.is_dir()):
-        return True
-    downloads = package / "downloads"
-    if os.path.lexists(downloads):
-        return True
-    data_dir = package / "data"
-    if os.path.lexists(data_dir):
-        if is_unsafe_link(data_dir) or not data_dir.is_dir():
-            return True
-        if any(data_dir.iterdir()):
-            return True
-    return False
-
-
-def _require_replaceable_dist(dist: Path) -> None:
-    def deny() -> None:
-        raise SystemExit("拒绝覆盖不安全或包含便携数据的输出目录；请先将现有程序及 data/downloads 移到其他位置。")
-
-    def fail_closed(error: OSError) -> None:
-        raise SystemExit(f"无法确认构建产物目录可安全替换：{error}") from error
-
-    if _has_existing_user_data(dist):
-        deny()
-    if not dist.exists():
-        return
-    for parent, directories, _ in os.walk(dist, onerror=fail_closed):
-        folder = Path(parent)
-        if _has_existing_user_data(folder):
-            deny()
-        for name in tuple(directories):
-            # Internal dependencies and app bundles cannot be portable data roots.
-            if name in ("data", "_internal") or name.endswith(".app"):
-                directories.remove(name)
-            elif is_unsafe_link(folder / name):
-                deny()
-
-
 def _publish_stage(stage: Path, dist: Path) -> None:
     """Swap a fully checked sibling directory into place, restoring old output on failure."""
-    _require_replaceable_dist(dist)
-    if not dist.exists():
+    if not dist.exists() and not os.path.lexists(dist):
         stage.rename(dist)
         return
 
@@ -166,10 +126,9 @@ def create_launcher(package: Path, system: str, *, published_package: Path | Non
 
 
 def write_flat_archive(package: Path, archive_path: Path, system: str) -> list[str]:
-    """Package `package` contents flat at archive root with an empty `data/` marker directory."""
+    """Package `package` contents flat at archive root without any bundled `data/` directory."""
     if system == "windows":
         with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
-            zipped.writestr(zipfile.ZipInfo("data/"), "")
             for item in sorted(package.rglob("*")):
                 rel = item.relative_to(package)
                 if rel.parts[0] in ("data", "downloads"):
@@ -180,10 +139,6 @@ def write_flat_archive(package: Path, archive_path: Path, system: str) -> list[s
             return zipped.namelist()
 
     with tarfile.open(archive_path, "w:gz") as tarred:
-        data_info = tarfile.TarInfo("data")
-        data_info.type = tarfile.DIRTYPE
-        data_info.mode = 0o755
-        tarred.addfile(data_info)
         for entry in sorted(package.iterdir()):
             if entry.name in ("data", "downloads"):
                 continue
@@ -194,11 +149,8 @@ def write_flat_archive(package: Path, archive_path: Path, system: str) -> list[s
 
 def validate_archive_members(members: list[str], binary_name: str) -> None:
     normalized = [name.lstrip("./") for name in members]
-    has_empty_data = any(name in ("data", "data/") for name in normalized)
-    if not has_empty_data:
-        raise SystemExit("归档缺少空的便携 data/ 目录标记。")
-    if any(name.startswith("data/") and name != "data/" for name in normalized):
-        raise SystemExit("归档中的 data/ 目录不为空，已拒绝发布包含用户数据的归档。")
+    if any(name == "data" or name.startswith("data/") for name in normalized):
+        raise SystemExit("归档包含已取消的 data/ 目录，已拒绝发布。")
     if any(name == "downloads" or name.startswith("downloads/") for name in normalized):
         raise SystemExit("归档包含 downloads/ 目录，已拒绝发布包含用户数据的归档。")
     if binary_name not in normalized:
@@ -268,23 +220,34 @@ def _build(stage: Path, dist: Path, version: str) -> tuple[str, str]:
         assert policy is not None and policy.text == "detached", "Console allocation policy is missing"
 
     with tempfile.TemporaryDirectory() as working_directory:
-        version_out = subprocess.run(
-            [str(binary), "--version"], cwd=working_directory, check=True,
+        smoke_home = Path(working_directory) / "home"
+        smoke_home.mkdir()
+        smoke_env = {**os.environ, "HOME": str(smoke_home), "USERPROFILE": str(smoke_home)}
+        for flag in ("--version", "-v"):
+            version_out = subprocess.run(
+                [str(binary), flag], cwd=working_directory, env=smoke_env, check=True,
+                capture_output=True, text=True, encoding="utf-8", timeout=30,
+            )
+            assert version_out.stdout.strip() == f"{NAME} {version}", f"Unexpected {flag} output: {version_out.stdout!r}"
+        for flag in ("--help", "-h"):
+            subprocess.run([str(binary), flag], cwd=working_directory, env=smoke_env, check=True,
+                           capture_output=True, text=True, encoding="utf-8", timeout=30)
+        paths_out = subprocess.run(
+            [str(binary), "--paths"], cwd=working_directory, env=smoke_env, check=True,
             capture_output=True, text=True, encoding="utf-8", timeout=30,
         )
-        assert version_out.stdout.strip() == f"{NAME} {version}", f"Unexpected --version output: {version_out.stdout!r}"
-        subprocess.run([str(binary), "--help"], cwd=working_directory, check=True,
-                       capture_output=True, text=True, encoding="utf-8", timeout=30)
-        subprocess.run([str(binary), "--smoke-test"], cwd=working_directory, check=True, timeout=120)
+        assert "数据目录：" in paths_out.stdout and "下载目录：" in paths_out.stdout, f"Unexpected --paths output: {paths_out.stdout!r}"
+        assert not (smoke_home / f".{NAME}").exists(), "--paths must not create data directory"
+        subprocess.run([str(binary), "--smoke-test"], cwd=working_directory, env=smoke_env, check=True, timeout=120)
         if system == "windows":
             with tempfile.TemporaryDirectory(prefix="启动100% !' & ", dir=work) as directory:
                 alias = Path(directory) / NAME
                 shutil.copytree(package, alias, copy_function=os.link)
-                subprocess.run([str(alias / binary.name), "--smoke-test"], cwd=working_directory,
+                subprocess.run([str(alias / binary.name), "--smoke-test"], cwd=working_directory, env=smoke_env,
                                check=True, timeout=120)
         if os.name == "posix":
             subprocess.run([sys.executable, str(ROOT / "scripts" / "check_terminal.py"), str(binary)],
-                           cwd=working_directory, check=True, timeout=90)
+                           cwd=working_directory, env=smoke_env, check=True, timeout=90)
 
     assert not (package / "data").exists(), "Smoke check must not write data into package dir"
     assert not (package / "downloads").exists(), "Smoke check must not write downloads into package dir"
@@ -301,8 +264,6 @@ def _build(stage: Path, dist: Path, version: str) -> tuple[str, str]:
     members = write_flat_archive(package, archive_path, system)
     validate_archive_members(members, binary.name)
 
-    # Create empty portable marker in unpacked dist/ for convenient local testing.
-    (package / "data").mkdir(exist_ok=True)
     sums_path = _write_sha256sums(stage, archive_path)
     return archive_path.name, sums_path.name
 
@@ -313,7 +274,6 @@ def main() -> None:
         raise SystemExit(f"版本号不一致：pyproject.toml={version}，downloader.__version__={APP_VERSION}")
 
     dist = ROOT / "dist"
-    _require_replaceable_dist(dist)
     with tempfile.TemporaryDirectory(prefix=".dist-stage-", dir=dist.parent) as directory:
         stage = Path(directory)
         archive, sums = _build(stage, dist, version)

@@ -1,13 +1,15 @@
-"""Check that installing and upgrading a built package preserves isolated user data."""
+"""Check that the built archive omits `data/` and offline install/upgrade preserves user data."""
 
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "wechat-channels-downloader"
@@ -15,11 +17,27 @@ WINDOWS = sys.platform == "win32"
 APP = f"{NAME}.exe" if WINDOWS else NAME
 
 
+def _verify_archive_has_no_data_dir(archive: Path) -> None:
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as zipped:
+            members = zipped.namelist()
+    else:
+        with tarfile.open(archive) as tarred:
+            members = tarred.getnames()
+    normalized = [name.lstrip("./") for name in members]
+    if any(name == "data" or name.startswith("data/") for name in normalized):
+        raise SystemExit(f"Built archive {archive.name} must not bundle a data/ directory")
+    if any(name == "downloads" or name.startswith("downloads/") for name in normalized):
+        raise SystemExit(f"Built archive {archive.name} must not bundle a downloads/ directory")
+
+
 def main() -> None:
     extension = ".zip" if WINDOWS else ".tar.gz"
     archives = list((ROOT / "dist").glob(f"{NAME}-*{extension}"))
     if len(archives) != 1:
         raise SystemExit(f"Expected exactly one built {extension} archive, got {len(archives)}")
+
+    _verify_archive_has_no_data_dir(archives[0])
 
     with tempfile.TemporaryDirectory(prefix="wcd-install-smoke-") as directory:
         temp = Path(directory)
@@ -64,7 +82,7 @@ def main() -> None:
                 marker.write_text("previous installation", encoding="utf-8")
             subprocess.run(command, cwd=temp, env=env, check=True, timeout=120)
             if any(p.exists() or p.is_symlink() for p in (dest / "data", dest / "downloads")):
-                raise SystemExit("Installed program must not keep bundled user data directories")
+                raise SystemExit("Installed program must not contain data/ or downloads/ directories")
             if not marker.is_file() or marker.read_text(encoding="utf-8-sig").strip() != f"{NAME} {expected_version}":
                 raise SystemExit("Installer did not replace the previous package")
             if config.read_text(encoding="utf-8") != '{"version": 1}' or (
@@ -72,12 +90,25 @@ def main() -> None:
             ):
                 raise SystemExit("Installation modified existing user data")
             entry = dest / APP if WINDOWS else bin_dir / "wcd"
-            version = subprocess.run(
-                [str(entry), "--version"], cwd=temp, env=env, check=True,
+            for flag in ("--version", "-v"):
+                version = subprocess.run(
+                    [str(entry), flag], cwd=temp, env=env, check=True,
+                    capture_output=True, text=True, encoding="utf-8", timeout=30,
+                ).stdout.strip()
+                if version != f"{NAME} {expected_version}":
+                    raise SystemExit(f"Unexpected installed {flag} output: {version!r}")
+            paths_out = subprocess.run(
+                [str(entry), "--paths"], cwd=temp, env=env, check=True,
                 capture_output=True, text=True, encoding="utf-8", timeout=30,
-            ).stdout.strip()
-            if version != f"{NAME} {expected_version}":
-                raise SystemExit(f"Unexpected installed version output: {version!r}")
+            ).stdout
+            for expected_label in ("程序目录：", "数据目录：", "配置文件：", "运行日志：", "下载目录："):
+                if expected_label not in paths_out:
+                    raise SystemExit(f"Missing {expected_label!r} in --paths output: {paths_out!r}")
+            if str(data.resolve()) not in paths_out:
+                raise SystemExit(f"Expected data directory {data.resolve()} in --paths output: {paths_out!r}")
+            # Read-only queries must not upgrade or modify existing v1 config.json.
+            if config.read_text(encoding="utf-8") != '{"version": 1}':
+                raise SystemExit("Read-only CLI query modified existing config.json")
 
 
 if __name__ == "__main__":

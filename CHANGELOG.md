@@ -2,13 +2,22 @@
 
 [English](CHANGELOG.en.md)
 
-## [Unreleased]
+## [0.3.0] - 2026-12-13
 
-### 工程、许可与文档改进
+### 破坏性变更
 
-- 根目录补齐体现 MIT + Commons Clause v1.0 约束的 `LICENSE`，统一第三方声明为双语 `THIRD-PARTY-NOTICES.md` / `THIRD-PARTY-NOTICES.en.md`。
-- 将日常检查工作流统一命名为 `ci.yml`，补充 `concurrency` 防重跑；升级 `release.yml` 从双语 `CHANGELOG` 自动提取先中后英的发布说明。
-- 将截图与海报重命名为英文 `kebab-case` 并改用相对路径；补齐 `.gitattributes`、带脱敏提醒的 Issue 模板及核心文档双语支持。
+- **取消便携模式，统一用户数据目录**：自 `v0.3.0` 起，免安装解压版、一键脚本、Scoop、Homebrew 与源码运行统一默认将数据保存在 `~/.wechat-channels-downloader/`；发布包不再附带空 `data/`，手动在程序旁创建 `data/` 也不再生效。**迁移步骤**：原本已使用 `~/.wechat-channels-downloader/` 的用户无需搬动；此前使用旧版程序旁 `data/` 的用户，请先退出软件并备份（若新旧目录均有数据请分别备份），再按[升级与旧数据迁移](docs/upgrade.md)将需要保留的 `session.json`、`config.json` 与已下载文件复制到 `~/.wechat-channels-downloader/`，确认新版正常运行后再决定是否删除旧程序目录。
+- **配置格式升级至 `version: 2`**：`config.json` 改用独立整数配置格式版本 `2`（与软件版本号解耦）。首次正常启动遇到合法的旧版 `version: 1` 配置时会自动原地原子升级为 `version: 2`（不生成备份文件）；遇到未知更高版本（`> 2`）或损坏配置时将拒绝启动并保留原文件。
+
+### 新增与改进
+
+- 新增 `--data-dir <路径>` 选项（可与正常启动或 `--paths` 组合，相对路径基于调用时的工作目录并在 Windows Terminal 转发中保持基准；拒绝符号链接与 Windows 重解析点，失效时直接退出不回退）。
+- 新增只读查询选项 `-v` / `--version`、`-h` / `--help` 与 `--paths`（零副作用，不创建目录/配置/日志/锁文件、不升级配置、不改权限；配置损坏时 `--paths` 仍输出已知路径并标明下载目录无法确定及原因）。
+- 新增按**数据目录**隔离的操作系统级单实例锁（`app.lock`），防止同一数据目录并发冲突，不同 `--data-dir` 互不阻塞。
+- macOS / Linux 创建数据与日志目录使用 `0700`、敏感文件使用 `0600`，并在正常启动时收紧已有敏感文件的过宽权限（不跟随链接、不递归修改 `downloads/`）；Windows 下当 `--data-dir` 位于用户主目录之外时给出目录权限自查提醒。
+- Linux 正常启动时若程序旁存在普通 `.desktop` 文件继续自动刷新图标，程序目录只读或刷新失败不阻断启动；下载目录不可用时提示具体路径并建议检查磁盘连接或权限，恢复后无需重启即可重试。
+- `install.ps1` 在 Windows ARM64 上优先查找原生包，缺失且系统支持 x64 模拟时提示并回退到 `windows-x86_64.zip`；构建脚本与安装脚本不再处理空 `data/`。
+- 工程与发布改进：补齐 MIT + Commons Clause v1.0 `LICENSE` 与双语 `THIRD-PARTY-NOTICES`；锁定 CI / Release 工作流中全部第三方 Action 提交 SHA 与固定 runner，支持自动提取双语发布说明。
 
 ## v0.2.1 (2026-12-03)
 

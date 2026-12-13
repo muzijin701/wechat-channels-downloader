@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TextIO
@@ -109,6 +110,11 @@ class SafeRotatingFileHandler(logging.Handler):
 
         fd = open_nofollow(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
+            if sys.platform != "win32":
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    pass
             stat_after = os.fstat(fd)
             stream = os.fdopen(fd, "a", encoding="utf-8")
         except BaseException:

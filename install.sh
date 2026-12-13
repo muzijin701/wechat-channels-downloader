@@ -95,8 +95,7 @@ else
   SRC_DIR="$UNPACK_DIR"
 fi
 
-# Remove bundled portable data/ (and portable Linux .desktop) so installed binaries use ~/.wechat-channels-downloader.
-rm -rf "$SRC_DIR/data"
+# Remove standalone Linux .desktop launcher for installed copies.
 rm -f "$SRC_DIR/wechat-channels-downloader.desktop"
 
 if [ ! -f "$SRC_DIR/wechat-channels-downloader" ]; then

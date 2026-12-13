@@ -26,7 +26,7 @@ async def smoke(*, terminal: bool = False) -> None:
                          "path": "/", "expires": -1, "httpOnly": True, "secure": True, "sameSite": "Lax"}],
             "origins": [],
         }), encoding="utf-8")
-        location = DataLocation(root=data_dir, source="portable", program_dir=program)
+        location = DataLocation(root=data_dir, program_dir=program)
 
         async def setup(context: BrowserContext) -> None:
             async def route(request: Route) -> None:

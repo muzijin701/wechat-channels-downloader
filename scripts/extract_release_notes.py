@@ -22,7 +22,11 @@ def extract_section(path: Path, tag: str) -> str:
     if not path.is_file():
         raise ValueError(f"Missing changelog file: {path}")
     text = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf"^##[ \t]+{re.escape(tag)}(?:[ \t]+\([^)]+\))?[ \t]*$", re.MULTILINE)
+    version = tag.removeprefix("v")
+    pattern = re.compile(
+        rf"^##[ \t]+(?:{re.escape(tag)}(?:[ \t]+\([^)]+\))?|\[v?{re.escape(version)}\](?:[ \t]+-[ \t]+\S+)?)[ \t]*$",
+        re.MULTILINE,
+    )
     matches = list(pattern.finditer(text))
     if len(matches) != 1:
         raise ValueError(f"{path.name} must contain exactly one section for {tag} (found {len(matches)})")

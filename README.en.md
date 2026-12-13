@@ -11,7 +11,7 @@ Download WeChat Channels videos and image posts along with their text, author, a
 
 ## Supported platforms
 
-Windows 11 x64, macOS 14+ (Apple Silicon and Intel, unsigned), and Ubuntu 24.04 x64.
+Windows 11 x64 (Windows 11 ARM64 via x64 emulation), macOS 14+ (Apple Silicon and Intel, unsigned), and Ubuntu 24.04 x64.
 
 ## Install
 
@@ -31,9 +31,9 @@ brew tap muzijin701/tap
 brew install wechat-channels-downloader
 ```
 
-### Manual portable download
+### Manual standalone download
 
-Download the right archive from [Releases](https://github.com/muzijin701/wechat-channels-downloader/releases/latest). **Extract everything into an empty, writable folder**, keeping all files and `data/` together. Avoid semicolons (;) in Windows extraction paths.
+Download the right **Release Archive** from [Releases](https://github.com/muzijin701/wechat-channels-downloader/releases/latest). **Extract everything into an empty folder**, keeping all files together. Avoid semicolons (;) in Windows extraction paths.
 
 | Platform | Filename ending | Open after extraction |
 | --- | --- | --- |
@@ -58,17 +58,16 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wechat-channels-download
 
 ## First use
 
-1. If you used a package manager or script, run `wcd` (or `wechat-channels-downloader`) in a terminal. For a portable package, open the program listed above.
+1. If you used a package manager or script, run `wcd` (or `wechat-channels-downloader`) in a terminal; for a standalone download, open the program listed above. Useful queries: `wcd --paths`, `wcd -v`, `wcd -h`; pass `--data-dir <path>` to use a separate data directory for one run.
 2. If prompted, scan the QR code with WeChat and confirm the Tencent Yuanbao sign-in on your phone. Enlarge the terminal if the code is cut off.
 3. Paste one WeChat Channels share link starting with `https://weixin.qq.com/sph/`, then click **下载** (Download) or press Enter.
 4. Click **下载目录** (Downloads), or press Ctrl+O, and open `index.html` in the result folder.
 
-## Data and upgrades
+## Data, upgrades, and uninstall
 
-- **Installed mode**: Settings, sign-in, logs, and default downloads are stored in `~/.wechat-channels-downloader/`.
-- **Portable mode**: The same data is stored in the writable `data/` folder beside the program. Do not share your data folder publicly.
-
-Installed upgrades leave user data intact. For portable upgrades, back up `data/` before extracting the new version. See the [upgrade guide](docs/upgrade.en.md) to restore your backup or find older data, and [uninstall and cleanup](docs/user-guide.en.md#uninstall-and-cleanup) for removal steps.
+- **Single user Data Directory**: Package managers, one-line installers, standalone archives, and source runs all store config (`config.json`), sign-in state (`session.json`), logs, and default downloads in `~/.wechat-channels-downloader/` (override for one run with `--data-dir <path>`). Do not share your data folder publicly.
+- **Upgrades and legacy migration**: Upgrades leave user data intact, and legacy `version: 1` configs upgrade automatically in place to `version: 2` on first normal launch. If you previously used a portable `data/` folder or v0.2.0 and earlier, follow the [upgrade guide](docs/upgrade.en.md).
+- **Uninstall vs. data cleanup**: Uninstalling keeps `~/.wechat-channels-downloader/` by default. See [uninstall and cleanup](docs/user-guide.en.md#uninstall-and-cleanup) for both steps (back up downloaded videos and images before removing the data folder).
 
 ## FAQ
 

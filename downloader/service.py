@@ -9,6 +9,7 @@ import logging
 import math
 import os
 import re
+import sys
 import tempfile
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -23,7 +24,7 @@ from rich.text import Text
 
 from .archive import Archive, Media
 from .logs import LOGGER_NAME, log_event
-from .paths import DataLocation, dir_writable, is_unsafe_link, replace_with_retry
+from .paths import DataLocation, dir_writable, is_unsafe_link, open_nofollow, replace_with_retry
 
 YUANBAO = "https://yuanbao.tencent.com/"
 USER_INFO = YUANBAO + "api/getuserinfo"
@@ -101,7 +102,7 @@ class Session:
             info = None
         if info is not None and not target.is_dir():
             raise OSError("Download target is not a directory")
-        target.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target.mkdir(parents=True, exist_ok=True)
         if not dir_writable(target):
             raise OSError("Download directory is not writable")
         return target
@@ -112,7 +113,7 @@ class Session:
         self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not dir_writable(self.data_dir):
             raise OSError("Data directory is not writable")
-        log_event(_LOGGER, logging.INFO, "session_open", source=self.location.source)
+        log_event(_LOGGER, logging.INFO, "session_open")
         self.playwright = await async_playwright().start()
         self.browser = await self.playwright.chromium.launch(
             channel="chromium", headless=True, ignore_default_args=["--enable-logging"])
@@ -234,8 +235,16 @@ class Session:
                                 raise UserError("登录失败：无法取得微信二维码。")
                             rendered = terminal_qr(response.content)
                             image_path = self.location.qr_path
-                            image_path.write_bytes(response.content)
-                            image_path.chmod(0o600)
+                            if is_unsafe_link(image_path):
+                                raise OSError("Refusing symlink or junction QR image path")
+                            qr_fd = open_nofollow(image_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                            if sys.platform != "win32":
+                                try:
+                                    os.fchmod(qr_fd, 0o600)
+                                except OSError:
+                                    pass
+                            with os.fdopen(qr_fd, "wb") as qr_out:
+                                qr_out.write(response.content)
                             qr(rendered)
                             displayed = source
                     expired = frame.get_by_text(re.compile(r"二维码已(?:过期|失效)|二维码过期"))
@@ -263,10 +272,17 @@ class Session:
 
     async def save_state(self) -> None:
         assert self.context is not None
+        if is_unsafe_link(self.location.session_path):
+            raise OSError("Refusing symlink or junction session file")
         value = await self.context.storage_state(indexed_db=True)
         descriptor, name = tempfile.mkstemp(prefix=".session-", dir=self.data_dir)
         temporary = Path(name)
         try:
+            if sys.platform != "win32":
+                try:
+                    os.fchmod(descriptor, 0o600)
+                except OSError:
+                    pass
             with os.fdopen(descriptor, "w", encoding="utf-8") as output:
                 json.dump(value, output, ensure_ascii=False)
                 output.flush()

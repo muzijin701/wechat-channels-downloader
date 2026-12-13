@@ -162,8 +162,8 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         raise AssertionError("Unexpected external request")
 
     @asynccontextmanager
-    async def running(self, size=(110, 50), *, notifications=False, source="portable", system_appearance=None):
-        location = DataLocation(root=self.data_dir, source=source, program_dir=self.root)
+    async def running(self, size=(110, 50), *, notifications=False, system_appearance=None):
+        location = DataLocation(root=self.data_dir, program_dir=self.root)
         app = DownloaderApp(location=location, transport=httpx.MockTransport(self.external), browser_setup=self.browser_setup)
         self.active_app = app
         appearance = (patch("downloader.app.system_dark", return_value=system_appearance)
@@ -389,7 +389,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         corrupt = '{"version": 1, "ui": {"appearance": ["invalid"]}}'
         (self.data_dir / "config.json").write_text(corrupt, encoding="utf-8")
         with self.assertRaises(ConfigError):
-            DownloaderApp(location=DataLocation(root=self.data_dir, source="portable", program_dir=self.root))
+            DownloaderApp(location=DataLocation(root=self.data_dir, program_dir=self.root))
         self.assertEqual((self.data_dir / "config.json").read_text(encoding="utf-8"), corrupt)
         (self.data_dir / "config.json").unlink()
         with self.operating_system_appearance(None):
@@ -442,21 +442,24 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.wait_for(pilot, lambda: "下载完成" in self.status(app))
             self.assertEqual(next(self.downloads.rglob("*.mp4")).read_bytes(), b"first-second")
 
-    @unittest.skipUnless(sys.platform == "linux", "Linux portable Desktop Entry icon relocation")
-    async def test_linux_launcher_icon_is_refreshed_only_in_portable_mode(self):
+    @unittest.skipUnless(sys.platform == "linux", "Linux Desktop Entry icon relocation")
+    async def test_linux_launcher_icon_refreshes_when_desktop_exists_and_failure_does_not_block(self):
         launcher = self.root / "wechat-channels-downloader.desktop"
         original = "[Desktop Entry]\nType=Application\nIcon=/old-location/logo.png\nTerminal=true\n"
         launcher.write_text(original, encoding="utf-8")
         launcher.chmod(0o755)
-        async with self.running(source="home") as (app, pilot):
-            await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
-            self.assertEqual(launcher.read_text(encoding="utf-8"), original)
-        async with self.running(source="portable") as (app, pilot):
+        async with self.running() as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
             text = launcher.read_text(encoding="utf-8")
             self.assertNotIn("old-location", text)
             self.assertIn("Icon=" + str(Path(__file__).resolve().parents[1] / "downloader" / "assets" / "logo.png"), text)
             self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
+
+        # Refresh failure (e.g. read-only program dir) warns without blocking startup.
+        with patch("downloader.app.refresh_desktop_icon", side_effect=PermissionError("read-only")):
+            async with self.running(notifications=True) as (app, pilot):
+                await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
+                self.assertTrue(bool(app.query("Toast")))
 
 
     async def test_resizing_and_native_caret_keep_normal_input_editing_and_keyboard_download(self):
@@ -829,17 +832,23 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         shutil.rmtree(self.data_dir)
         self.data_dir.write_bytes(b"existing-file")
         with self.assertRaises(ConfigError):
-            DownloaderApp(location=DataLocation(root=self.data_dir, source="portable", program_dir=self.root))
+            DownloaderApp(location=DataLocation(root=self.data_dir, program_dir=self.root))
         self.assertEqual(self.data_dir.read_bytes(), b"existing-file")
 
-    async def test_unwritable_archive_location_does_not_block_login_and_explains_storage_failure(self):
+    async def test_unwritable_archive_location_does_not_block_login_and_recovers_without_restart(self):
         self.downloads.write_bytes(b"preserve-existing-file")
         async with self.running() as (app, pilot):
             await self.wait_for(pilot, lambda: not app.query_one(Input).disabled)
             await self.submit(app, pilot)
             self.assertIn("写入", self.status(app))
             self.assertIn("空间", self.status(app))
+            self.assertIn(str(self.downloads), self.status(app))
             self.assertEqual(self.downloads.read_bytes(), b"preserve-existing-file")
+            # Recover download location and retry without restarting the app.
+            self.downloads.unlink()
+            await pilot.press("ctrl+r")
+            await self.wait_for(pilot, lambda: self.status(app).startswith("下载完成"))
+            self.assertTrue((self.downloads / "测试视频").is_dir())
 
     async def test_custom_download_dir_and_log_privacy_in_workflow(self):
         (self.data_dir / "config.json").write_text(
@@ -850,6 +859,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         async with self.running(system_appearance=False) as (app, pilot):
             await self.submit(app, pilot)
             self.assertTrue((custom_dir / "测试视频").is_dir())
+            self.assertEqual(json.loads((self.data_dir / "config.json").read_text(encoding="utf-8"))["version"], 2)
             with patch("os.startfile", create=True) as windows_open, patch("subprocess.Popen") as unix_open:
                 await pilot.press("ctrl+o")
                 if sys.platform == "win32":

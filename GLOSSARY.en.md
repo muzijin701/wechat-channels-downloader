@@ -44,26 +44,18 @@ The read-only install or extraction folder holding executables, bundled browser 
 _Avoid_: portable app dir, package dir, current working directory
 
 **Data Directory**:
-The single local root storing config, **Yuanbao Sign-in State**, logs, and the default **Download Directory**, determined by **Portable Mode** or **Installed Mode**.
-_Avoid_: config dir, cache dir, state dir
-
-**Portable Mode**:
-Self-contained mode locked whenever a portable `data/` folder exists beside the **Program Directory** (default after unpacking a **Release Archive**). Startup fails rather than falling back to **Installed Mode** if `data/` is unwritable or invalid.
-_Avoid_: green edition, single-folder mode
-
-**Installed Mode**:
-Separated mode used when package managers or install scripts remove bundled `data/` (or for normal source runs), placing the **Data Directory** at `~/.wechat-channels-downloader` so upgrades preserve user data.
-_Avoid_: global mode, system mode
+The single local root storing `config.json`, **Yuanbao Sign-in State**, the instance lock, logs, and the default **Download Directory**; defaults to `~/.wechat-channels-downloader/` and can be overridden only with `--data-dir <path>`.
+_Avoid_: config dir, cache dir, state dir, portable data dir
 
 **Download Directory**:
-Local root saving **Post Archives**; defaults under the **Data Directory** or can be customized in config.
+Local root saving **Post Archives**; defaults to `downloads/` under the **Data Directory** or can be customized in `config.json` (`download.dir`, with relative paths resolved from the active **Data Directory**).
 _Avoid_: output dir, save path, runtime dir
 
 **Release Archive**:
-The packaged distribution for one version and platform, shared across manual portable downloads, Scoop, Homebrew, and install scripts.
+The packaged distribution for one version and platform (without `data/`), shared across manual standalone downloads, one-line install scripts, Scoop, and Homebrew.
 
 **Build Staging Directory**:
 Private sibling workspace holding unverified build outputs before promotion; never distributed directly.
 
 **Build Output Directory**:
-The latest verified local build output (`dist/`), containing the app, **Release Archive**, and checksums; distinct from the user's **Data Directory**.
+The latest verified local build output (`dist/`), containing the app, **Release Archive**, and checksums, replaced as a whole on successful rebuilds; distinct from the user's **Data Directory**.

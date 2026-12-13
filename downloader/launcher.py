@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import sys
 
-_DIRECT_CLI_ARGS = (["--version"], ["--help"], ["-h"], ["--smoke-test"])
+from .cli import CliArgumentError, build_relaunch_args, parse_cli_args
+
+_DIRECT_CLI_ARGS = (["--version"], ["-v"], ["--help"], ["-h"], ["--paths"], ["--smoke-test"])
 
 
 def restore_streams() -> None:
@@ -45,6 +47,23 @@ def show_startup_error(message: str) -> None:
         print(message, file=sys.stderr)
 
 
+def _prepare_direct_console() -> None:
+    kernel = ctypes.windll.kernel32
+    processes = (ctypes.c_ulong * 2)()
+    count = kernel.GetConsoleProcessList(processes, len(processes))
+    attached = bool(count) or bool(kernel.AttachConsole(-1))
+    if attached and (sys.stdout is None or sys.stderr is None):
+        restore_streams()
+    elif sys.stdout is None or sys.stderr is None:
+        if not kernel.AllocConsole():
+            raise OSError("Unable to allocate console for command-line output")
+        restore_streams()
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
 def launch() -> bool:
     """Return true to run here; false after handing off to another terminal."""
     if sys.platform != "win32":
@@ -55,24 +74,18 @@ def launch() -> bool:
         if terminal_child:
             arguments = arguments[1:]
             sys.argv[1:] = arguments
-        if arguments in _DIRECT_CLI_ARGS:
-            kernel = ctypes.windll.kernel32
-            processes = (ctypes.c_ulong * 2)()
-            count = kernel.GetConsoleProcessList(processes, len(processes))
-            attached = bool(count) or bool(kernel.AttachConsole(-1))
-            if attached and (sys.stdout is None or sys.stderr is None):
-                restore_streams()
-            elif sys.stdout is None or sys.stderr is None:
-                if not kernel.AllocConsole():
-                    raise OSError("Unable to allocate console for command-line output")
-                restore_streams()
-            for name in ("stdout", "stderr"):
-                stream = getattr(sys, name)
-                if stream is not None and hasattr(stream, "reconfigure"):
-                    stream.reconfigure(encoding="utf-8")
+        try:
+            options = parse_cli_args(arguments)
+        except CliArgumentError:
+            if has_parent_console():
+                _prepare_direct_console()
+                return True
+            raise ValueError("Unsupported launcher arguments") from None
+
+        if arguments in _DIRECT_CLI_ARGS or options.is_direct_cli:
+            _prepare_direct_console()
             return True
-        if arguments not in ([], ["--terminal-smoke-test"]):
-            raise ValueError("Unsupported launcher arguments")
+
         kernel = ctypes.windll.kernel32
         processes = (ctypes.c_ulong * 2)()
         count = kernel.GetConsoleProcessList(processes, len(processes))
@@ -83,7 +96,8 @@ def launch() -> bool:
                 raise OSError("Unable to allocate console")
             restore_streams()
             return True
-        command = [sys.executable, "--terminal-child", *arguments]
+        relaunch_args = build_relaunch_args(options)
+        command = [sys.executable, "--terminal-child", *relaunch_args]
         terminal = shutil.which("wt.exe")
         if terminal:
             powershell = shutil.which("pwsh.exe") or shutil.which("powershell.exe")

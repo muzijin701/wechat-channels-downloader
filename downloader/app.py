@@ -171,6 +171,7 @@ class DownloaderApp(App[None]):
         log_handler: SafeRotatingFileHandler | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         browser_setup: BrowserSetup | None = None,
+        startup_warning: str | None = None,
     ) -> None:
         super().__init__()
         for theme in THEMES:
@@ -179,6 +180,7 @@ class DownloaderApp(App[None]):
         self.config_store = config_store if config_store is not None else ConfigStore(self.location)
         self.app_config = config if config is not None else self.config_store.load_or_create()
         self.download_dir = resolve_download_dir(self.app_config.download.dir, self.location.root)
+        self._startup_warning = startup_warning
 
         self._owns_log_handler = log_handler is None
         if log_handler is None:
@@ -276,8 +278,11 @@ class DownloaderApp(App[None]):
         self.update_brand()
         self.refresh_system_theme()
         self.set_interval(2, self.refresh_system_theme)
-        log_event(_LOGGER, logging.INFO, "app_mounted", source=self.location.source, mode=self.theme_mode)
-        if sys.platform == "linux" and self.location.source == "portable":
+        log_event(_LOGGER, logging.INFO, "app_mounted", mode=self.theme_mode)
+        if self._startup_warning:
+            log_event(_LOGGER, logging.WARNING, "data_dir_outside_home")
+            self.notify(self._startup_warning, severity="warning")
+        if sys.platform == "linux":
             try:
                 refresh_desktop_icon(self.location.program_dir)
             except OSError:
@@ -401,7 +406,11 @@ class DownloaderApp(App[None]):
                 subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
         except OSError as error:
             log_event(_LOGGER, logging.WARNING, "open_downloads_failed", error_type=type(error).__name__)
-            self.notify("请检查下载目录权限，或手动打开下载目录。", title="无法打开下载目录", severity="warning")
+            self.notify(
+                f"无法访问下载目录（{self.download_dir}），请检查磁盘连接或写入权限后重试。",
+                title="无法打开下载目录",
+                severity="warning",
+            )
 
     def action_retry(self) -> None:
         if not self.busy and self.query_one("#retry").display:
@@ -538,8 +547,11 @@ class DownloaderApp(App[None]):
                 self.query_one("#retry").display = True
         except Exception as error:
             log_event(_LOGGER, logging.WARNING, "download_failed", error_type=type(error).__name__)
-            message = ("保存失败：请检查下载目录的写入权限和可用空间；已有文件保留。" if isinstance(error, OSError)
-                       else str(error) if isinstance(error, UserError) else "解析或下载失败，请检查网络后重试。")
+            message = (
+                f"保存失败：无法写入下载目录（{self.download_dir}），请检查磁盘连接、写入权限和可用空间；已有文件保留。"
+                if isinstance(error, OSError)
+                else str(error) if isinstance(error, UserError) else "解析或下载失败，请检查网络后重试。"
+            )
             if isinstance(error, LoginRequired):
                 self.retry_download = False
             self.show_status(message)
@@ -570,5 +582,10 @@ class DownloaderApp(App[None]):
 
 
 def main(*, location: DataLocation | None = None, config_store: ConfigStore | None = None,
-         config: AppConfig | None = None) -> None:
-    DownloaderApp(location=location, config_store=config_store, config=config).run()
+         config: AppConfig | None = None, startup_warning: str | None = None) -> None:
+    DownloaderApp(
+        location=location,
+        config_store=config_store,
+        config=config,
+        startup_warning=startup_warning,
+    ).run()

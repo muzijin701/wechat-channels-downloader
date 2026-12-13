@@ -14,4 +14,4 @@ Status: accepted
 
 ## 数据保护
 
-构建前和替换前各检查一次。旧产物含用户数据或不安全的目录链接时保持原样，不自动搬迁。请按[开发指南](../development.md#打包)手动备份到产物目录之外。
+自 [ADR 0007](0007-single-user-data-directory-and-config-v2.md) 取消便携 `data/` 模式后，构建不再专门检查或保留旧 `dist/` 中的便携数据；重新构建会替换整个 `dist/`。如曾直接运行旧版便携产物或将 `--data-dir` 指向 `dist/` 内，请按[开发指南](../development.md#打包)先手动备份到 `dist/` 之外。

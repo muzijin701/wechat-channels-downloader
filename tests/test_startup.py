@@ -31,16 +31,45 @@ class WindowsStartupTests(unittest.TestCase):
             self.assertIn("--terminal-smoke-test", command)
 
     def test_direct_cli_flags_stay_in_place_without_launching_wt(self):
-        for flag in ("--version", "--help", "-h"):
-            with self.subTest(flag=flag):
-                with (patch.object(sys, "argv", ["program.exe", flag]),
+        for args in (
+            ["--version"],
+            ["-v"],
+            ["--help"],
+            ["-h"],
+            ["--paths"],
+            ["--data-dir", "./custom", "--paths"],
+            ["--data-dir=./custom", "--paths"],
+        ):
+            with self.subTest(args=args):
+                with (patch.object(sys, "argv", ["program.exe", *args]),
                       patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=0),
                       patch("ctypes.windll.kernel32.AttachConsole", return_value=0),
-                patch("ctypes.windll.kernel32.AllocConsole") as allocated,
+                      patch("ctypes.windll.kernel32.AllocConsole") as allocated,
                       patch("subprocess.run") as started):
                     self.assertTrue(launch())
                     allocated.assert_not_called()
                     started.assert_not_called()
+
+    def test_relative_data_dir_is_resolved_from_cwd_before_wt_handoff(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            expected = os.path.abspath(os.path.join(str(cwd), "./sub;dir's/data"))
+            with (patch.object(sys, "executable", "D:/tools/wechat-channels-downloader.exe"),
+                  patch.object(sys, "argv", ["program.exe", "--data-dir", "./sub;dir's/data"]),
+                  patch("pathlib.Path.cwd", return_value=cwd),
+                  patch("ctypes.windll.kernel32.GetConsoleProcessList", return_value=0),
+                  patch("ctypes.windll.kernel32.AttachConsole", return_value=0),
+                  patch("shutil.which", side_effect=lambda name: {"wt.exe": "wt.exe", "pwsh.exe": "pwsh.exe"}.get(name)),
+                  patch("subprocess.run") as started):
+                self.assertFalse(launch())
+                arguments = started.call_args.args[0]
+                command = base64.b64decode(arguments[-1]).decode("utf-16-le")
+                self.assertIn("--terminal-child", command)
+                self.assertIn("--data-dir", command)
+                self.assertIn(expected.replace("'", "''"), command)
 
     def test_direct_cli_flags_allocate_console_when_streams_are_missing(self):
         with contextlib.ExitStack() as stack:

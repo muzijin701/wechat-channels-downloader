@@ -14,11 +14,11 @@ uv run --locked playwright install chromium
 uv run --locked python main.py
 ```
 
-源码常规运行默认进入**安装模式**（使用 `~/.wechat-channels-downloader`）；若需在仓库根目录调试**便携模式**，可手动创建空 `data/` 目录（仅当根目录含 `pyproject.toml` 且非 `site-packages` 时识别）。CLI 支持 `--version`、`--help`、`--smoke-test`、`--terminal-smoke-test`；不提供 `--data-dir` / `--config` 覆盖，临时排错可通过 `WCD_LOG_LEVEL=debug` 提高本次日志级别。
+源码与打包版统一默认使用 `~/.wechat-channels-downloader/` 作为**数据目录**；如需隔离开发或测试数据，请使用 `--data-dir <路径>`（不提供同类环境变量，也不再识别程序旁的 `data/`）。CLI 支持 `-h`/`--help`、`-v`/`--version`、`--paths`、`--data-dir <路径>`、`--smoke-test`、`--terminal-smoke-test`；临时排错可通过 `WCD_LOG_LEVEL=debug` 提高本次日志级别。
 
-项目使用 Playwright 管理的 Chromium，不使用系统 Chrome 或 ChromeDriver。Linux 缺少浏览器运行库时，可按 Playwright 的提示安装系统依赖；CI 使用 `uv run --locked playwright install --with-deps --no-shell chromium`。这一步可能需要系统权限，普通便携包运行不会自动安装系统软件。
+项目使用 Playwright 管理的 Chromium，不使用系统 Chrome 或 ChromeDriver。Linux 缺少浏览器运行库时，可按 Playwright 的提示安装系统依赖；CI 使用 `uv run --locked playwright install --with-deps --no-shell chromium`。这一步可能需要系统权限，普通运行不会自动安装系统软件。
 
-已有终端中运行便携程序：Windows 为 `./wechat-channels-downloader.exe`，Linux/macOS 为 `./wechat-channels-downloader`。Linux 服务器需要带终端的 SSH 会话，例如 `ssh -t 主机 'cd 解压目录 && ./wechat-channels-downloader'`。
+已有终端中运行免安装程序：Windows 为 `./wechat-channels-downloader.exe`，Linux/macOS 为 `./wechat-channels-downloader`。Linux 服务器需要带终端的 SSH 会话，例如 `ssh -t 主机 'cd 解压目录 && ./wechat-channels-downloader'`。
 
 ## 检查与人工验收
 
@@ -28,8 +28,7 @@ uv run --locked python -m unittest discover -s tests -v
 uv run --locked python main.py --smoke-test
 ```
 
-自动检查使用真实 Chromium、临时目录和模拟服务，不读取真实登录态。它覆盖 TUI 流程、打包产物的离线启动和安装升级。Linux/macOS 还测试真实 PTY 退出恢复；Windows 不运行该 POSIX 检查。可单独验证源码入口：
-
+自动检查使用真实 Chromium、临时目录和模拟服务，不读取真实登录态。它覆盖 TUI 流程、配置 v1→v2 原地升级、单实例锁、只读查询、打包产物离线启动和安装升级。Linux/macOS 还测试真实 PTY 退出恢复；Windows 不运行该 POSIX 检查。可单独验证源码入口：
 
 ```sh
 uv run --locked python scripts/check_terminal.py "$PWD/.venv/bin/python" "$PWD/main.py"
@@ -44,13 +43,13 @@ uv run --locked python scripts/build.py
 uv run --locked python scripts/check_install.py
 ```
 
-在目标系统构建，不跨平台打包。脚本先在同级**构建暂存目录**完成程序构建、离线验证、平铺归档和 SHA-256 计算，再整体替换**构建产物目录** `dist/`。成功后只留下本次的程序目录、一个对应平台的**发布包**与 `SHA256SUMS.txt`；失败保留上次结果。软件包自带 Chromium、许可及空 `data/`。
+在目标系统构建，不跨平台打包。脚本先在同级**构建暂存目录**完成程序构建、离线验证（含 `-v`/`--version`/`--paths`/`--smoke-test`）、平铺归档和 SHA-256 计算，再整体替换**构建产物目录** `dist/`。成功后只留下本次的程序目录、一个对应平台的**发布包**（不含 `data/`）与 `SHA256SUMS.txt`；失败保留上次结果。
 
-如果旧 `dist/` 下有非空或非普通的 `data/`、`downloads/` 或不安全的目录链接，构建会拒绝覆盖。先自行将旧程序和数据备份到 `dist/` 之外，再重新构建。安装检查用临时主目录测试首次安装和覆盖升级，不改真实 PATH 或用户数据。
+**注意**：重新构建会清除旧 `dist/` 中的内容；如曾将 `--data-dir` 指向 `dist/` 内或运行过旧版便携产物，请先将需要保留的文件备份到 `dist/` 之外。`check_install.py` 校验发布包不含 `data/`，并用临时主目录测试离线首次安装、升级及 `--version`/`-v`/`--paths`。
 
-包顶层只分发 `README.md` 和 `README.en.md` 两份使用文档，其他文档链接转向公开仓库。README 宣传图直接引用仓库的 `docs/images/` 原图，避免向便携包复制整套开发文档；离线查看 README 时宣传图可能无法加载，不影响程序使用。
+包顶层只分发 `README.md` 和 `README.en.md` 两份使用文档，其他文档链接转向公开仓库。README 宣传图直接引用仓库的 `docs/images/` 原图，避免向发布包复制整套开发文档；离线查看 README 时宣传图可能无法加载，不影响程序使用。
 
-macOS 构建保留 Chromium 应用目录、符号链接与原有签名；`.app` 只是终端启动器，**数据目录**位于 `.app` 外侧。Linux `.desktop` 使用绝对图标路径，仅在**便携模式**下首次运行及移动后刷新自身引用，安装脚本安装时会移除 `.desktop`。
+macOS 构建保留 Chromium 应用目录、符号链接与原有签名；`.app` 只是终端启动器。Linux `.desktop` 使用绝对图标路径，正常启动时若程序旁存在普通非链接 `wechat-channels-downloader.desktop` 会尝试刷新图标（程序目录只读或失败不阻断启动；只读查询跳过刷新）；安装脚本安装时会移除 `.desktop`。
 
 ## 界面与图标
 
@@ -58,57 +57,40 @@ macOS 构建保留 Chromium 应用目录、符号链接与原有签名；`.app` 
 
 默认跟随运行机器的系统明暗，也可手动选择浅色或深色；仅改变应用界面，不修改全局终端配置。模式持久化在 `<数据目录>/config.json` 的 `ui.appearance` 字段中，无法识别系统偏好时回退浅色；SSH 不读取客户端电脑的系统主题。
 
-图标资产存放在 `downloader/assets/`，直接采用裁紧外围透明留白的个人紫色狸花猫圆角外框全身主标识：
+图标资产存放在 `downloader/assets/`：
 
 - `logo.png` / `logo-dark.png`（512×512 RGBA）：TUI 浅色与深色图标；Linux `.desktop` 共用浅色图标，宣传海报使用深色图标；
 - `logo.ico`（16–256 多帧）与 `logo.icns`（1024×1024）：用于 Windows EXE 与 macOS `.app` 图标。
 
-TUI 探测到 Sixel 或 kitty 图片能力及像素格尺寸后绘制对应明暗版本（Sixel 使用 256 色调色板与 Lanczos 重采样），按可见单元格处理裁剪与遮挡；常规与中小窗口下按高度自适应 3–7 行（`110×40` 占 7 行、`80×24` 占 5 行、`60×20` 占 3 行），**显示微信登录二维码且窗口高度不足 32 行时自动收起**以免挤占二维码空间；无法确认能力、`NO_COLOR`、复用器或过窄过矮窗口同样回退为纯文字**品牌区**。像素格尺寸在启动时测量，更改字号或 DPI 后应重启。
-
-输入框使用终端原生细竖线光标；Windows 临时匹配光标颜色，正常退出恢复默认形状与颜色。字体由终端设置控制。
+TUI 探测到 Sixel 或 kitty 图片能力及像素格尺寸后绘制对应明暗版本，按可见单元格处理裁剪与遮挡；**显示微信登录二维码且窗口高度不足 32 行时自动收起**以免挤占二维码空间；无法确认能力、`NO_COLOR`、复用器或过窄过矮窗口同样回退为纯文字**品牌区**。输入框使用终端原生细竖线光标，正常退出恢复默认形状与颜色。
 
 ### 宣传海报
 
-[宣传海报](images/poster.png)为 1800×2400 的 3:4 静态 PNG，面向社交媒体。使用现有 Pillow、本地图标和两张使用截图绘制，不联网、不读取登录态：
+[宣传海报](images/poster.png)为 1800×2400 的 3:4 静态 PNG，使用现有 Pillow、本地图标和两张使用截图绘制，不联网、不读取登录态：
 
 ```sh
 uv run --locked python scripts/draw_poster.py
 ```
 
-脚本从自身位置查找素材，覆盖 `docs/images/poster.png`，不改原始截图。默认使用 Windows 的微软雅黑常规和粗体；其他环境可显式传入已有中文字体（TTF、TTC 或 OTF）：
-
-```sh
-uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf
-```
-
-指定字体时所有文字使用该字体，字形与排版可能变化；超出标题或地址边界时检查会失败。固定随机种子使相同素材、字体及 Pillow 版本的绘制可重复。脚本自检尺寸、主要文字边界、截图裁剪范围、二维码留白及输出像素。
-
-二维码指向公开 GitHub 仓库，作为固定 PNG 数据嵌入脚本，重绘不需要 Node.js、二维码依赖或在线服务。修改仓库地址时须同时重新生成嵌入二维码，并重新核验载荷与手机扫码效果。
-
-## 验证范围与平台边界
-
-目标平台和最低系统版本见 [README](../README.md#支持的平台)，自动检查与用户人工验收的区别见[检查与人工验收](#检查与人工验收)。
-
-## 运行问题排查
-
-面向普通用户的常见排查与 SSH 颜色说明已迁移至[使用指南：配置与运行排查](user-guide.md#运行问题排查)。
+非 Windows 环境可传入中文字体：`uv run --locked python scripts/draw_poster.py --font /path/to/Chinese-font.ttf`。
 
 ## 数据与隐私
 
-**数据目录**按两级规则解析：**便携模式**（程序旁存在 `data/`，存在即锁定，不可写或非法链接直接报错不回退）或**安装模式**（`~/.wechat-channels-downloader`，不回退系统标准目录）。内部结构同构：
+**数据目录**默认 `~/.wechat-channels-downloader/`，仅通过 `--data-dir <路径>` 覆盖（拒绝符号链接与 Windows 重解析点，失效即退出不回退）：
 
-- `config.json`：唯一版本化配置文件（`version: 1`），保存 `ui.appearance`、`download.dir` 与 `logging.level`。
+- `config.json`：版本化配置文件（`version: 2`，自动原地升级合法的旧版 `version: 1`，拒绝未知更高版本及重复/未知键），保存 `ui.appearance`、`download.dir` 与 `logging.level`。
 - `session.json`：独立保存的**元宝登录态**；扫码结束后清除临时 `login-qr.png`。
-- `logs/app.log`（及单份轮转备份 `app.log.prev`，1 MiB 上限）：仅挂在 `downloader` 专属 logger（`propagate=False`），严格过滤白名单事件字段，不写 `stdout`/`stderr`，不接入 `httpx`/`playwright`/root logger。
-- `downloads/`：默认**下载目录**，可在 `config.json` 中通过 `download.dir` 自定义（相对路径基于**数据目录**解析）。
+- `app.lock`：操作系统级每目录单实例锁（进程退出或崩溃自动释放）。
+- `logs/app.log`（及单份轮转备份 `app.log.prev`，1 MiB 运行期自动轮换）：仅挂在 `downloader` 专属 logger（`propagate=False`），严格过滤白名单事件字段，不写 `stdout`/`stderr`，不接入 `httpx`/`playwright`/root logger。
+- `downloads/`：默认**下载目录**，可在 `config.json` 中通过 `download.dir` 自定义（相对路径基于当前**数据目录**解析）。
 
-修改下载目录时先退出程序，编辑 `config.json` 的 `download.dir`，留空使用默认目录。升级后找不到旧数据时，见[升级与旧数据迁移](upgrade.md)。
+macOS / Linux 创建目录用 `0o700`、敏感文件用 `0o600` 并在正常启动时收紧过宽权限（不跟随链接、不递归修改 `downloads/`）；Windows 若 `--data-dir` 位于用户主目录之外则给出目录权限自查提醒。
 
 登录态、二维码及归档原始 JSON 可能包含敏感信息或时效访问参数，不进入公共日志、Git 或发布包。报告问题时只提供脱敏错误及复现条件。
 
 ## CI 与发布
 
-- [CI](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/ci.yml) 在 Windows x64、Ubuntu x64、macOS arm64 和 Intel 上执行类型检查、完整测试、打包和离线安装升级检查，并上传测试包。
-- [Release](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。校验源码版本与标签一致后在四平台构建并验证；确认四个预期包及 `SHA256SUMS.txt` 全部通过，再生成构建溯源证明、从根目录双语 `CHANGELOG` 自动提取发布说明并公开 [Release](https://github.com/muzijin701/wechat-channels-downloader/releases)。确认 Release 公开且附件可下载后，再更新 Scoop / Homebrew 的版本、URL 和 SHA-256。三个分发入口使用同一份平台归档。
+- [CI](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/ci.yml) 在固定 runner（`windows-2022`、`ubuntu-24.04`、`macos-15`、`macos-15-intel`）上执行类型检查、完整测试、打包和离线安装升级检查，所有第三方 Action 均锁定 40 位提交 SHA。
+- [Release](https://github.com/muzijin701/wechat-channels-downloader/actions/workflows/release.yml) 由 `v*` 标签或手动触发。`guard` 校验标签、版本号与双语 `CHANGELOG` 提取，四平台构建验证并核对 `SHA256SUMS.txt` 后生成构建溯源证明并公开 [Release](https://github.com/muzijin701/wechat-channels-downloader/releases)。确认 Release 公开且附件可下载后，再同步 Scoop / Homebrew。
 
 更新用户流程时同步两份 README；开发细节维护在本文件，领域术语维护在 `GLOSSARY.md`，关键架构取舍记录在 `docs/adr/`。稳定代理规则见 [AGENTS.md](../AGENTS.md)。

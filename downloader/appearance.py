@@ -1,13 +1,16 @@
-"""Purple modern flat palettes, OS appearance detection, and portable Linux desktop icon refresh."""
+"""Purple modern flat palettes, OS appearance detection, and Linux desktop icon refresh."""
 
 from __future__ import annotations
 
+import stat
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from textual.theme import Theme
+
+from .paths import is_unsafe_link
 
 THEMES = (
     Theme(name="channels-light", primary="#6D28D9", accent="#5B21B6", secondary="#6B6189",
@@ -47,7 +50,13 @@ def system_dark() -> bool:
 
 def refresh_desktop_icon(program_dir: Path) -> None:
     launcher = program_dir / "wechat-channels-downloader.desktop"
-    if not launcher.is_file() or launcher.is_symlink():
+    if is_unsafe_link(launcher):
+        return
+    try:
+        info = launcher.lstat()
+    except OSError:
+        return
+    if not stat.S_ISREG(info.st_mode):
         return
     icon = str(Path(__file__).with_name("assets").resolve() / "logo.png")
     icon = icon.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")

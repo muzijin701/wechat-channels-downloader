@@ -10,11 +10,13 @@ if ($InstallDir.Contains(";")) {
     throw "Install directory cannot contain ';' on Windows: $InstallDir"
 }
 
-$archRaw = $env:PROCESSOR_ARCHITECTURE
+$archRaw = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 if ($archRaw -eq "ARM64") {
     $Arch = "arm64"
-} else {
+} elseif ($archRaw -eq "AMD64" -or $archRaw -eq "x86_64") {
     $Arch = "x86_64"
+} else {
+    throw "Unsupported Windows architecture '$archRaw'. Only x86_64 and ARM64 (with x64 emulation) are supported."
 }
 
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wcd-install-" + [System.Guid]::NewGuid().ToString("N"))
@@ -29,6 +31,18 @@ try {
         $Release = Invoke-RestMethod -Uri $ReleaseApi -Headers @{ "User-Agent" = "wechat-channels-downloader-installer" }
         $Pattern = "windows-$Arch\.zip$"
         $Asset = $Release.assets | Where-Object { $_.name -match $Pattern } | Select-Object -First 1
+        if (-not $Asset -and $Arch -eq "arm64") {
+            $SupportsX64Emulation = [System.Environment]::Is64BitOperatingSystem -and ([System.Environment]::OSVersion.Version.Build -ge 22000)
+            if ($SupportsX64Emulation) {
+                $Asset = $Release.assets | Where-Object { $_.name -match "windows-x86_64\.zip$" } | Select-Object -First 1
+                if ($Asset) {
+                    Write-Host "Notice: No native windows-arm64 release asset found; falling back to $($Asset.name) via Windows x64 emulation."
+                }
+            }
+            if (-not $Asset) {
+                throw "No compatible Windows ARM64 release asset found in latest release of $Repo, and x64 emulation fallback is unavailable on this system."
+            }
+        }
         if (-not $Asset) {
             throw "No Windows release asset matching '$Pattern' found in latest release of $Repo."
         }
@@ -72,12 +86,6 @@ try {
         $topEntries[0].FullName
     } else {
         $ExtractDir
-    }
-
-    # Remove bundled portable data/ so installed binaries use ~/.wechat-channels-downloader.
-    $BundledDataDir = Join-Path $SourceRoot "data"
-    if (Test-Path -LiteralPath $BundledDataDir) {
-        Remove-Item -LiteralPath $BundledDataDir -Recurse -Force
     }
 
     if (-not (Test-Path -LiteralPath (Join-Path $SourceRoot "wechat-channels-downloader.exe") -PathType Leaf)) {
